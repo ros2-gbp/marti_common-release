@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
-// Copyright (c) 2018, Southwest Research Institute® (SwRI®)
-// All rights reserved.
+// Copyright (c) 2018-2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -27,29 +26,12 @@
 //
 // *****************************************************************************
 
-#ifndef OPENCV_UTIL_BLEND_H_
-#define OPENCV_UTIL_BLEND_H_
+#ifndef SWRI_OPENCV_UTIL__BLEND_H_
+#define SWRI_OPENCV_UTIL__BLEND_H_
 
-#include <opencv2/core/core.hpp>
+#warning swri_opencv_util/blend.h is deprecated and will be removed in a \
+  future release. Include swri_opencv_util/blend.hpp instead.
 
-namespace swri_opencv_util {
+#include "swri_opencv_util/blend.hpp"
 
-cv::Mat blend(
-    const cv::Mat& src1,
-    const cv::Mat& alpha1,
-    const cv::Mat& src2,
-    const cv::Mat& alpha2);
-
-cv::Mat blend(
-    const cv::Mat& overlay,
-    const cv::Mat& base,
-    double aplha);
-
-cv::Mat overlayColor(
-    const cv::Mat& src,
-    const cv::Mat& mask,
-    const cv::Scalar& color,
-    double alpha);
-}
-
-#endif  // OPENCV_UTIL_BLEND_H_
+#endif  // SWRI_OPENCV_UTIL__BLEND_H_
