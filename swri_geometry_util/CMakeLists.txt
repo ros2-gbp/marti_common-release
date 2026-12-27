@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.14.4)
 
 project(swri_geometry_util)
 
-set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
@@ -27,13 +29,25 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
 target_link_libraries(${PROJECT_NAME} PRIVATE Eigen3::Eigen)
 
 if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  # Parse .h headers as C++ rather than C.
+  set(ament_cmake_cppcheck_LANGUAGE "c++")
+  set(ament_cmake_uncrustify_ADDITIONAL_ARGS LANGUAGE CPP)
+  ament_lint_auto_find_test_dependencies()
+
   find_package(ament_cmake_gtest REQUIRED)
+
+  ament_add_gtest(test_cubic_spline test/test_cubic_spline.cpp)
+  target_link_libraries(test_cubic_spline ${PROJECT_NAME})
 
   ament_add_gtest(test_intersection test/test_intersection.cpp)
   target_link_libraries(test_intersection ${PROJECT_NAME})
 
   ament_add_gtest(test_geometry_util test/test_geometry_util.cpp)
   target_link_libraries(test_geometry_util ${PROJECT_NAME})
+
+  ament_add_gtest(test_polygon test/test_polygon.cpp)
+  target_link_libraries(test_polygon ${PROJECT_NAME})
 endif()
 
 install(DIRECTORY include/
