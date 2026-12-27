@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.14.4)
 project(swri_dbw_interface)
 
-set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+endif()
 
 find_package(ament_cmake REQUIRED)
 
@@ -21,4 +23,12 @@ install(TARGETS ${PROJECT_NAME}
 )
 
 ament_export_targets(export_${PROJECT_NAME})
+if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  # Parse .h headers as C++ rather than C.
+  set(ament_cmake_cppcheck_LANGUAGE "c++")
+  set(ament_cmake_uncrustify_ADDITIONAL_ARGS LANGUAGE CPP)
+  ament_lint_auto_find_test_dependencies()
+endif()
+
 ament_package()
