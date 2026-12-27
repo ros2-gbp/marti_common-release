@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
-// Copyright (c) 2014, Southwest Research Institute® (SwRI®)
-// All rights reserved.
+// Copyright (c) 2014-2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -27,24 +26,30 @@
 //
 // *****************************************************************************
 
-#include <cstdlib>
-
 #include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include <rclcpp/rclcpp.hpp>
+#include <tf2/LinearMath/Matrix3x3.hpp>
+#include <tf2/LinearMath/QuadWord.hpp>
+#include <tf2/LinearMath/Quaternion.hpp>
+#include <tf2/LinearMath/Transform.hpp>
+#include <tf2/LinearMath/Vector3.hpp>
 
-#include <swri_math_util/constants.h>
-#include <swri_math_util/math_util.h>
-#include <swri_transform_util/transform_util.h>
+#include "swri_math_util/constants.hpp"
+#include "swri_math_util/math_util.hpp"
+#include "swri_transform_util/transform_util.hpp"
 
 TEST(TransformUtilTests, GetRelativeTransform)
 {
   tf2::Transform offset = swri_transform_util::GetRelativeTransform(
-                29.441679990508018, -98.602031700252184, -1.2030287,
-                29.441609529848606, -98.601997698933161, -1.21015707397341
-                );
+    29.441679990508018, -98.602031700252184, -1.2030287,
+    29.441609529848606, -98.601997698933161, -1.21015707397341
+  );
 
   tf2::Vector3 origin = offset.getOrigin();
   EXPECT_FLOAT_EQ(-8.47174634, origin.x());
@@ -107,18 +112,23 @@ TEST(TransformUtilTests, SnapToRightAngleRandom)
 {
   std::srand(0);
 
-  for (int32_t i = 0; i < 1000; i++)
-  {
-    double y = swri_math_util::Round((static_cast<double>(std::rand()) / RAND_MAX) * 4.0 - 2.0) * swri_math_util::_half_pi;
-    double p = swri_math_util::Round((static_cast<double>(std::rand()) / RAND_MAX) * 4.0 - 2.0) * swri_math_util::_half_pi;
-    double r = swri_math_util::Round((static_cast<double>(std::rand()) / RAND_MAX) * 2.0 - 1.0) * swri_math_util::_half_pi;
+  for (int32_t i = 0; i < 1000; i++) {
+    double y = swri_math_util::Round((static_cast<double>(std::rand()) / RAND_MAX) * 4.0 - 2.0) *
+      swri_math_util::_half_pi;
+    double p = swri_math_util::Round((static_cast<double>(std::rand()) / RAND_MAX) * 4.0 - 2.0) *
+      swri_math_util::_half_pi;
+    double r = swri_math_util::Round((static_cast<double>(std::rand()) / RAND_MAX) * 2.0 - 1.0) *
+      swri_math_util::_half_pi;
 
     tf2::Quaternion q1;
     q1.setRPY(r, p, y);
 
-    double dy = (static_cast<double>(std::rand()) / RAND_MAX) * swri_math_util::_half_pi * .5 - swri_math_util::_half_pi * .25;
-    double dp = (static_cast<double>(std::rand()) / RAND_MAX) * swri_math_util::_half_pi * .5 - swri_math_util::_half_pi * .25;
-    double dr = (static_cast<double>(std::rand()) / RAND_MAX) * swri_math_util::_half_pi * .5 - swri_math_util::_half_pi * .25;
+    double dy = (static_cast<double>(std::rand()) / RAND_MAX) * swri_math_util::_half_pi * .5 -
+      swri_math_util::_half_pi * .25;
+    double dp = (static_cast<double>(std::rand()) / RAND_MAX) * swri_math_util::_half_pi * .5 -
+      swri_math_util::_half_pi * .25;
+    double dr = (static_cast<double>(std::rand()) / RAND_MAX) * swri_math_util::_half_pi * .5 -
+      swri_math_util::_half_pi * .25;
 
     tf2::Quaternion q2;
     q2.setRPY(r + dr, p + dp, y + dy);
@@ -217,33 +227,32 @@ TEST(TransformUtilTests, GetPrimaryAxis)
 TEST(TransformUtilTests, ValidIsRotation)
 {
   tf2::Matrix3x3 valid_rotations[] = {
-  tf2::Matrix3x3( 1,  0,  0,   0,  1,  0,   0,  0,  1),
-  tf2::Matrix3x3( 0,  0,  1,   0,  1,  0,  -1,  0,  0),
-  tf2::Matrix3x3(-1,  0,  0,   0,  1,  0,   0,  0, -1),
-  tf2::Matrix3x3( 0,  0, -1,   0,  1,  0,   1,  0,  0),
-  tf2::Matrix3x3( 0, -1,  0,   1,  0,  0,   0,  0,  1),
-  tf2::Matrix3x3( 0,  0,  1,   1,  0,  0,   0,  1,  0),
-  tf2::Matrix3x3( 0,  1,  0,   1,  0,  0,   0,  0, -1),
-  tf2::Matrix3x3( 0,  0, -1,   1,  0,  0,   0, -1,  0),
-  tf2::Matrix3x3( 0,  1,  0,  -1,  0,  0,   0,  0,  1),
-  tf2::Matrix3x3( 0,  0,  1,  -1,  0,  0,   0, -1,  0),
-  tf2::Matrix3x3( 0, -1,  0,  -1,  0,  0,   0,  0, -1),
-  tf2::Matrix3x3( 0,  0, -1,  -1,  0,  0,   0,  1,  0),
-  tf2::Matrix3x3( 1,  0,  0,   0,  0, -1,   0,  1,  0),
-  tf2::Matrix3x3( 0,  1,  0,   0,  0, -1,  -1,  0,  0),
-  tf2::Matrix3x3(-1,  0,  0,   0,  0, -1,   0, -1,  0),
-  tf2::Matrix3x3( 0, -1,  0,   0,  0, -1,   1,  0,  0),
-  tf2::Matrix3x3( 1,  0,  0,   0, -1,  0,   0,  0, -1),
-  tf2::Matrix3x3( 0,  0, -1,   0, -1,  0,  -1,  0,  0),
-  tf2::Matrix3x3(-1,  0,  0,   0, -1,  0,   0,  0,  1),
-  tf2::Matrix3x3( 0,  0,  1,   0, -1,  0,   1,  0,  0),
-  tf2::Matrix3x3( 1,  0,  0,   0,  0,  1,   0, -1,  0),
-  tf2::Matrix3x3( 0, -1,  0,   0,  0,  1,  -1,  0,  0),
-  tf2::Matrix3x3(-1,  0,  0,   0,  0,  1,   0,  1,  0),
-  tf2::Matrix3x3( 0,  1,  0,   0,  0,  1,   1,  0,  0)};
+    tf2::Matrix3x3(1, 0, 0, 0, 1, 0, 0, 0, 1),
+    tf2::Matrix3x3(0, 0, 1, 0, 1, 0, -1, 0, 0),
+    tf2::Matrix3x3(-1, 0, 0, 0, 1, 0, 0, 0, -1),
+    tf2::Matrix3x3(0, 0, -1, 0, 1, 0, 1, 0, 0),
+    tf2::Matrix3x3(0, -1, 0, 1, 0, 0, 0, 0, 1),
+    tf2::Matrix3x3(0, 0, 1, 1, 0, 0, 0, 1, 0),
+    tf2::Matrix3x3(0, 1, 0, 1, 0, 0, 0, 0, -1),
+    tf2::Matrix3x3(0, 0, -1, 1, 0, 0, 0, -1, 0),
+    tf2::Matrix3x3(0, 1, 0, -1, 0, 0, 0, 0, 1),
+    tf2::Matrix3x3(0, 0, 1, -1, 0, 0, 0, -1, 0),
+    tf2::Matrix3x3(0, -1, 0, -1, 0, 0, 0, 0, -1),
+    tf2::Matrix3x3(0, 0, -1, -1, 0, 0, 0, 1, 0),
+    tf2::Matrix3x3(1, 0, 0, 0, 0, -1, 0, 1, 0),
+    tf2::Matrix3x3(0, 1, 0, 0, 0, -1, -1, 0, 0),
+    tf2::Matrix3x3(-1, 0, 0, 0, 0, -1, 0, -1, 0),
+    tf2::Matrix3x3(0, -1, 0, 0, 0, -1, 1, 0, 0),
+    tf2::Matrix3x3(1, 0, 0, 0, -1, 0, 0, 0, -1),
+    tf2::Matrix3x3(0, 0, -1, 0, -1, 0, -1, 0, 0),
+    tf2::Matrix3x3(-1, 0, 0, 0, -1, 0, 0, 0, 1),
+    tf2::Matrix3x3(0, 0, 1, 0, -1, 0, 1, 0, 0),
+    tf2::Matrix3x3(1, 0, 0, 0, 0, 1, 0, -1, 0),
+    tf2::Matrix3x3(0, -1, 0, 0, 0, 1, -1, 0, 0),
+    tf2::Matrix3x3(-1, 0, 0, 0, 0, 1, 0, 1, 0),
+    tf2::Matrix3x3(0, 1, 0, 0, 0, 1, 1, 0, 0)};
 
-  for (int i = 0; i < 24; i++)
-  {
+  for (int i = 0; i < 24; i++) {
     EXPECT_TRUE(swri_transform_util::IsRotation(valid_rotations[i]));
   }
 }
@@ -251,23 +260,24 @@ TEST(TransformUtilTests, ValidIsRotation)
 TEST(TransformUtilTests, InvalidIsRotation)
 {
   tf2::Matrix3x3 invalid_rotations[] = {
-  tf2::Matrix3x3( 2,  0,  0,   0,  1,  0,   0,  0,  1),
-  tf2::Matrix3x3( 0,  0,  1,   0,  0,  0,  -1,  0,  0),
-  tf2::Matrix3x3(-1,  1,  0,   0,  1,  0,   0,  0, -1)};
+    tf2::Matrix3x3(2, 0, 0, 0, 1, 0, 0, 0, 1),
+    tf2::Matrix3x3(0, 0, 1, 0, 0, 0, -1, 0, 0),
+    tf2::Matrix3x3(-1, 1, 0, 0, 1, 0, 0, 0, -1)};
 
-  for (int i = 0; i < 3; i++)
-  {
+  for (int i = 0; i < 3; i++) {
     EXPECT_FALSE(swri_transform_util::IsRotation(invalid_rotations[i]));
   }
 }
 
 // Run all the tests that were declared with TEST()
-int main(int argc, char **argv)
+int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);
 
   // Initialize the ROS core parameters can be loaded from the launch file
   rclcpp::init(argc, argv);
 
-  return RUN_ALL_TESTS();
+  const int result = RUN_ALL_TESTS();
+  rclcpp::shutdown();
+  return result;
 }
