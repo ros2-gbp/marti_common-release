@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.14.4)
 project(swri_route_util)
 
-set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(geometry_msgs REQUIRED)
@@ -72,10 +74,25 @@ target_link_libraries(${PROJECT_NAME}_nodes PRIVATE
   ${rclcpp_components_TARGETS})
 
 if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  # Parse .h headers as C++ rather than C.
+  set(ament_cmake_cppcheck_LANGUAGE "c++")
+  set(ament_cmake_uncrustify_ADDITIONAL_ARGS LANGUAGE CPP)
+  ament_lint_auto_find_test_dependencies()
+
   find_package(ament_cmake_gtest REQUIRED)
 
   ament_add_gtest(test_visualization test/test_visualization.cpp)
   target_link_libraries(test_visualization ${PROJECT_NAME})
+
+  ament_add_gtest(test_util test/test_util.cpp)
+  target_link_libraries(test_util ${PROJECT_NAME})
+
+  ament_add_gtest(test_route_point test/test_route_point.cpp)
+  target_link_libraries(test_route_point ${PROJECT_NAME})
+
+  ament_add_gtest(test_route_speeds test/test_route_speeds.cpp)
+  target_link_libraries(test_route_speeds ${PROJECT_NAME})
 endif()
 
 ### Install Libraries and Executables ###
