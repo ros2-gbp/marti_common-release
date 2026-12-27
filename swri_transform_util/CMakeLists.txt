@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.14.4)
 project(swri_transform_util)
 
-set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
@@ -9,7 +11,14 @@ find_package(geographic_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(gps_msgs REQUIRED)
 find_package(marti_nav_msgs REQUIRED)
-find_package(OpenCV REQUIRED calib3d core imgproc video)
+find_package(OpenCV REQUIRED core imgproc video)
+# OpenCV 5 split the calib3d module; the functions used here are in geometry.
+if(OpenCV_VERSION VERSION_GREATER_EQUAL "5.0.0")
+  set(OPENCV_GEOMETRY_MODULE geometry)
+else()
+  set(OPENCV_GEOMETRY_MODULE calib3d)
+endif()
+find_package(OpenCV REQUIRED ${OPENCV_GEOMETRY_MODULE})
 find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
@@ -38,7 +47,7 @@ endif()
 
 # tf2_ros 0.46.1 removed the deprecated TransformListener/TransformBroadcaster
 # constructor overloads that accepted a Node::SharedPtr, requiring a bare node
-# reference instead. Older tf2_ros releases (e.g. on Kilted) don't provide
+# reference instead. Older tf2_ros releases (e.g. on Humble and Jazzy) don't provide
 # tf2_ros/version.h at all, so this has to be a CMake-time check rather than a
 # runtime TF2_ROS_VERSION_GTE macro.
 if("${tf2_ros_VERSION}" VERSION_GREATER_EQUAL "0.46.1")
@@ -88,8 +97,12 @@ target_compile_definitions(${PROJECT_NAME}
     USE_NEW_TF2_TOMSG=${USE_NEW_TF2_TOMSG}
     USE_NEW_TF2_ROS_CTORS=${USE_NEW_TF2_ROS_CTORS})
 
+# PROJ_LIBRARIES is a bare library name, so the linker also needs its directory
+# when PROJ is outside the default search path, as with Homebrew on macOS.
+target_link_directories(${PROJECT_NAME} PUBLIC ${PROJ_LIBRARY_DIRS})
+
 target_link_libraries(${PROJECT_NAME} PUBLIC
-  opencv_calib3d
+  opencv_${OPENCV_GEOMETRY_MODULE}
   opencv_core
   opencv_imgproc
   opencv_video
@@ -103,8 +116,12 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
   ${YAML_CPP_TARGET})
 
 # GeographicLib is an implementation detail (hidden behind a forward declaration
-# in local_xy_util.h), so link it PRIVATE. Downstream consumers no longer need
+# in local_xy_util.hpp), so link it PRIVATE. Downstream consumers no longer need
 # GeographicLib's headers or its non-standard CMake config location.
+# The find module's GeographicLib_LIBRARIES is a bare library path that carries
+# no include directories, so add them explicitly for non-/usr installs.
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
+  ${GeographicLib_INCLUDE_DIRS})
 target_link_libraries(${PROJECT_NAME} PRIVATE
   ${GeographicLib_LIBRARIES})
 
@@ -153,6 +170,12 @@ target_link_libraries(lat_lon_tf_echo PRIVATE
   ${gps_msgs_TARGETS})
 
 if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  # Parse .h headers as C++ rather than C.
+  set(ament_cmake_cppcheck_LANGUAGE "c++")
+  set(ament_cmake_uncrustify_ADDITIONAL_ARGS LANGUAGE CPP)
+  ament_lint_auto_find_test_dependencies()
+
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_pytest REQUIRED)
   find_package(ament_index_cpp REQUIRED)
@@ -207,8 +230,12 @@ if(BUILD_TESTING)
   # more than the 60 second default that add_launch_test() applies per test.
   add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/lat_lon_tf_echo.test.py TIMEOUT 180)
   add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/lat_lon_tf_echo_unsupported_origin.test.py)
+  add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/dynamic_transform_publisher.test.py)
+  add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/gps_transform_publisher.test.py)
+  add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/obstacle_transformer.test.py)
   add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/initialize_invalid_gps.test.py)
   add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/initialize_invalid_navsat.test.py)
+  add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/initialize_origin_invalid.test.py)
   # The "custom" functionality appears to be gone in ROS 2.
   add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/initialize_origin_auto_gps.test.py TIMEOUT 180)
   add_launch_test(${CMAKE_CURRENT_SOURCE_DIR}/test/initialize_origin_auto_navsat.test.py)
@@ -246,10 +273,13 @@ install(TARGETS
 
 install(TARGETS
   ${PROJECT_NAME}_nodes
-  lat_lon_tf_echo
   RUNTIME DESTINATION bin
   LIBRARY DESTINATION lib
   ARCHIVE DESTINATION lib)
+
+install(TARGETS
+  lat_lon_tf_echo
+  RUNTIME DESTINATION lib/${PROJECT_NAME})
 
 ### Install Python Nodes/Scripts ###
 install(PROGRAMS nodes/initialize_origin.py
@@ -269,4 +299,3 @@ ament_export_dependencies(
   yaml_cpp_vendor
   yaml-cpp)
 ament_package()
-
