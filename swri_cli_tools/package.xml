@@ -2,13 +2,16 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>swri_cli_tools</name>
-  <version>3.12.0</version>
+  <version>4.0.0</version>
   <description>Command line tools for introspecting ROS systems</description>
 
   <maintainer email="swri-robotics@swri.org">Southwest Research Institute</maintainer>
-  <author email="david.anthony@swri.org">David Anthony</author>
 
-  <license>BSD 3 Clause</license>
+  <license>BSD-3-Clause</license>
+  <url type="website">https://github.com/swri-robotics/marti_common</url>
+  <url type="repository">https://github.com/swri-robotics/marti_common</url>
+  <url type="bugtracker">https://github.com/swri-robotics/marti_common/issues</url>
+  <author email="david.anthony@swri.org">David Anthony</author>
 
   <exec_depend>marti_introspection_msgs</exec_depend>
   <exec_depend>python3-natsort</exec_depend>
@@ -23,6 +26,7 @@
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>
   <test_depend>ament_xmllint</test_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_python</build_type>
