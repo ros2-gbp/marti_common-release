@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.14.4)
 project(swri_image_util)
 
-set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(ament_index_cpp REQUIRED)
@@ -10,6 +12,13 @@ find_package(Eigen3 REQUIRED)
 find_package(image_transport REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(OpenCV REQUIRED core highgui imgcodecs imgproc stitching)
+# OpenCV 5 split the calib3d module; the functions used here are in geometry.
+if(OpenCV_VERSION VERSION_GREATER_EQUAL "5.0.0")
+  set(OPENCV_GEOMETRY_MODULE geometry)
+else()
+  set(OPENCV_GEOMETRY_MODULE calib3d)
+endif()
+find_package(OpenCV REQUIRED ${OPENCV_GEOMETRY_MODULE})
 find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
@@ -48,7 +57,6 @@ target_link_libraries(${PROJECT_NAME} PRIVATE Eigen3::Eigen ${swri_geometry_util
 # both Qt versions in one process.
 add_library(${PROJECT_NAME}_display SHARED
   src/draw_util_display.cpp
-  src/image_warp_util_display.cpp
 )
 target_link_libraries(${PROJECT_NAME}_display PUBLIC ${PROJECT_NAME})
 target_link_libraries(${PROJECT_NAME}_display PRIVATE
@@ -101,7 +109,7 @@ target_link_libraries(${PROJECT_NAME}_nodes PRIVATE
 )
 
 # Iron and later switched some cv_bridge files to .hpp from .h
-if ("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
   target_compile_definitions(${PROJECT_NAME}_nodes PRIVATE "-DUSE_CVBRIDGE_H_FILES")
 endif()
 
@@ -110,14 +118,170 @@ endif()
 # (rclcpp::Node *, rmw_qos_profile_t) API, so compile the legacy code path for
 # them. Newer versions fall through to the default path and use the current,
 # non-deprecated API.
-if ("${image_transport_VERSION}" VERSION_LESS "6.4.0")
+if("${image_transport_VERSION}" VERSION_LESS "6.4.0")
   target_compile_definitions(${PROJECT_NAME}_nodes PRIVATE "-DUSE_LEGACY_IMAGE_TRANSPORT_API")
 endif()
 
 if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  # Parse .h headers as C++ rather than C.
+  set(ament_cmake_cppcheck_LANGUAGE "c++")
+  set(ament_cmake_uncrustify_ADDITIONAL_ARGS LANGUAGE CPP)
+  ament_lint_auto_find_test_dependencies()
+
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_geometry_util test/test_geometry_util.cpp)
   target_link_libraries(test_geometry_util ${PROJECT_NAME})
+
+  ament_add_gtest(test_draw_util test/test_draw_util.cpp)
+  target_link_libraries(test_draw_util ${PROJECT_NAME})
+
+  ament_add_gtest(test_image_matching test/test_image_matching.cpp)
+  target_link_libraries(test_image_matching ${PROJECT_NAME} opencv_${OPENCV_GEOMETRY_MODULE})
+
+  ament_add_gtest(test_image_normalization test/test_image_normalization.cpp)
+  target_link_libraries(test_image_normalization ${PROJECT_NAME})
+
+  ament_add_gtest(test_image_warp_util test/test_image_warp_util.cpp)
+  target_link_libraries(test_image_warp_util ${PROJECT_NAME})
+
+  # Loads BlendImagesNode from the component library, like a container does.
+  find_package(class_loader REQUIRED)
+  ament_add_gtest(test_crosshairs_node test/test_crosshairs_node.cpp)
+  target_compile_definitions(test_crosshairs_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_crosshairs_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_crosshairs_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_crosshairs_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_normalization_image_node test/test_normalization_image_node.cpp)
+  target_compile_definitions(test_normalization_image_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_normalization_image_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_normalization_image_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_normalization_image_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_image_pub_node test/test_image_pub_node.cpp)
+  target_compile_definitions(test_image_pub_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_image_pub_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_image_pub_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_image_pub_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_dummy_image_publisher_node test/test_dummy_image_publisher_node.cpp)
+  target_compile_definitions(test_dummy_image_publisher_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_dummy_image_publisher_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_dummy_image_publisher_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_dummy_image_publisher_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_contrast_stretch_node test/test_contrast_stretch_node.cpp)
+  target_compile_definitions(test_contrast_stretch_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_contrast_stretch_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_contrast_stretch_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_contrast_stretch_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_scale_image_node test/test_scale_image_node.cpp)
+  target_compile_definitions(test_scale_image_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_scale_image_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_scale_image_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_scale_image_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_draw_polygon_node test/test_draw_polygon_node.cpp)
+  target_compile_definitions(test_draw_polygon_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_draw_polygon_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_draw_polygon_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_draw_polygon_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_replace_colors_node test/test_replace_colors_node.cpp)
+  target_compile_definitions(test_replace_colors_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_replace_colors_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_replace_colors_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_replace_colors_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
+
+  ament_add_gtest(test_unreadable_images test/test_unreadable_images.cpp)
+  target_compile_definitions(test_unreadable_images PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_unreadable_images
+    class_loader::class_loader
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_unreadable_images ${PROJECT_NAME}_nodes)
+
+  ament_add_gtest(test_blend_images_node test/test_blend_images_node.cpp)
+  target_compile_definitions(test_blend_images_node PRIVATE
+    "NODES_LIBRARY=\"$<TARGET_FILE:${PROJECT_NAME}_nodes>\"")
+  target_link_libraries(test_blend_images_node
+    class_loader::class_loader
+    cv_bridge::cv_bridge
+    rclcpp::rclcpp
+    rclcpp_components::component
+    ${sensor_msgs_TARGETS})
+  add_dependencies(test_blend_images_node ${PROJECT_NAME}_nodes)
+  if("${cv_bridge_VERSION}" VERSION_LESS "3.3.0")
+    target_compile_definitions(test_blend_images_node PRIVATE "-DUSE_CVBRIDGE_H_FILES")
+  endif()
 endif()
 
 install(DIRECTORY include/
