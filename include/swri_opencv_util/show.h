@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
-// Copyright (c) 2014-2025, Southwest Research Institute® (SwRI®)
-// All rights reserved.
+// Copyright (c) 2014-2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -27,21 +26,12 @@
 //
 // *****************************************************************************
 
-#ifndef OPENCV_UTIL_SHOW_H_
-#define OPENCV_UTIL_SHOW_H_
+#ifndef SWRI_OPENCV_UTIL__SHOW_H_
+#define SWRI_OPENCV_UTIL__SHOW_H_
 
-#include <opencv2/core/core.hpp>
+#warning swri_opencv_util/show.h is deprecated and will be removed in a \
+  future release. Include swri_opencv_util/show.hpp instead.
 
-namespace swri_opencv_util
-{
-  // Implemented in swri_opencv_util::swri_opencv_util_show, which links
-  // HighGUI; the core swri_opencv_util library does not.
-  void ShowScaled(
-      const std::string& name,
-      const cv::Mat& mat,
-      const cv::Mat& mask = cv::Mat(),
-      double a = -1.0, // assume auto-scaling
-      double b = 0.0);
-}
+#include "swri_opencv_util/show.hpp"
 
-#endif  // OPENCV_UTIL_SHOW_H_
+#endif  // SWRI_OPENCV_UTIL__SHOW_H_
