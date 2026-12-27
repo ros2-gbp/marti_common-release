@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
-// Copyright (c) 2017, Southwest Research Institute® (SwRI®)
-// All rights reserved.
+// Copyright (c) 2017-2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -26,13 +25,31 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // *****************************************************************************
-#include <swri_route_util/route_speeds.h>
+#include "swri_route_util/route_speeds.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <memory>
+#include <string>
 #include <unordered_map>
+#include <utility>
 
-#include <swri_geometry_util/geometry_util.h>
-#include <swri_route_util/util.h>
+#include <geometry_msgs/msg/pose.hpp>
+#include <marti_common_msgs/msg/key_value.hpp>
+#include <marti_nav_msgs/msg/obstacle.hpp>
+#include <marti_nav_msgs/msg/route_speed.hpp>
+#include <marti_nav_msgs/msg/tracked_object.hpp>
+#include <tf2/LinearMath/Transform.hpp>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+
+#include "swri_geometry_util/geometry_util.hpp"
+#include "swri_math_util/interpolation_1d.hpp"
+#include "swri_route_util/route_point.hpp"
+#include "swri_route_util/util.hpp"
+#include "swri_transform_util/transform.hpp"
 
 namespace smu = swri_math_util;
 namespace stu = swri_transform_util;
@@ -42,16 +59,15 @@ namespace mnm = marti_nav_msgs;
 namespace swri_route_util
 {
 // Convenience function to add a key/value pair to a KeyValueArray message.
-static void addItem(mcm::msg::KeyValueArray &m, const std::string &key, const std::string &value)
+static void addItem(mcm::msg::KeyValueArray & m, const std::string & key, const std::string & value)
 {
   m.items.emplace_back();
   m.items.back().key = key;
   m.items.back().value = value;
 }
 
-SpeedForCurvatureParameters::SpeedForCurvatureParameters(const rclcpp::Node::SharedPtr& node)
-  :
-  node_(node),
+SpeedForCurvatureParameters::SpeedForCurvatureParameters(const rclcpp::Node::SharedPtr & node)
+: node_(node),
   use_speed_from_accel_constant_(true),
   max_lateral_accel_mss_(0.2),
   speed_curve_(*node_),
@@ -68,10 +84,14 @@ void SpeedForCurvatureParameters::loadFromRosParam()
   max_lateral_accel_mss_ = node_->declare_parameter("max_lateral_acceleration", 0.2);
 
   if (!speed_curve_.readFromParameter("curvature_vs_speed")) {
-    RCLCPP_ERROR(node_->get_logger(), "Failed to load speed/curve parameter. Forcing lateral acceleration mode.");
+    RCLCPP_ERROR(
+      node_->get_logger(),
+      "Failed to load speed/curve parameter. Forcing lateral acceleration mode.");
     use_speed_from_accel_constant_ = true;
   } else {
-    RCLCPP_INFO(node_->get_logger(), "Loaded speed vs curvature curve (%s)", speed_curve_.interpolationTypeString().c_str());
+    RCLCPP_INFO(
+      node_->get_logger(), "Loaded speed vs curvature curve (%s)",
+      speed_curve_.interpolationTypeString().c_str());
     for (size_t i = 0; i < speed_curve_.numPoints(); i++) {
       std::pair<double, double> pt = speed_curve_.getPoint(i);
       RCLCPP_INFO(node_->get_logger(), "  %zu -- %f [1/m] vs %f [m/s]", i, pt.first, pt.second);
@@ -79,7 +99,7 @@ void SpeedForCurvatureParameters::loadFromRosParam()
   }
 }
 
-void SpeedForCurvatureParameters::loadFromConfig(const mcm::msg::KeyValueArray &config)
+void SpeedForCurvatureParameters::loadFromConfig(const mcm::msg::KeyValueArray & config)
 {
   std::unordered_map<std::string, std::string> config_map;
   for (size_t i = 0; i < config.items.size(); ++i) {
@@ -88,21 +108,25 @@ void SpeedForCurvatureParameters::loadFromConfig(const mcm::msg::KeyValueArray &
 
   if (config_map.count("curvature_filter_size")) {
     curvature_filter_size_ = std::atof(config_map.at("curvature_filter_size").c_str());
-    RCLCPP_INFO(node_->get_logger(), "Setting curvature_filter_size to %lf", curvature_filter_size_);
+    RCLCPP_INFO(
+      node_->get_logger(), "Setting curvature_filter_size to %lf",
+      curvature_filter_size_);
     config_map.erase("curvature_filter_size");
   }
 
   if (config_map.count("lateral_acceleration_mode")) {
     use_speed_from_accel_constant_ =
       (std::atoi(config_map.at("lateral_acceleration_mode").c_str()) > 0);
-    RCLCPP_INFO(node_->get_logger(), "Setting lateral acceleration mode to %s",
-             use_speed_from_accel_constant_ ? "true" : "false");
+    RCLCPP_INFO(
+      node_->get_logger(), "Setting lateral acceleration mode to %s",
+      use_speed_from_accel_constant_ ? "true" : "false");
     config_map.erase("lateral_acceleration_mode");
   }
 
   if (config_map.count("max_lateral_acceleration")) {
     max_lateral_accel_mss_ = std::atof(config_map.at("max_lateral_acceleration").c_str());
-    RCLCPP_INFO(node_->get_logger(), "Setting max_lateral_acceleration to %lf", max_lateral_accel_mss_);
+    RCLCPP_INFO(
+      node_->get_logger(), "Setting max_lateral_acceleration to %lf", max_lateral_accel_mss_);
     config_map.erase("max_lateral_acceleration");
   }
 
@@ -115,7 +139,8 @@ void SpeedForCurvatureParameters::loadFromConfig(const mcm::msg::KeyValueArray &
       speed_curve_.setInterpolationType(smu::Interpolation1D::LINEAR);
       RCLCPP_INFO(node_->get_logger(), "Setting interpolation type to %s", interp_type.c_str());
     } else {
-      RCLCPP_ERROR(node_->get_logger(), "Ignoring invalid interpolation type '%s'.", interp_type.c_str());
+      RCLCPP_ERROR(
+        node_->get_logger(), "Ignoring invalid interpolation type '%s'.", interp_type.c_str());
     }
     config_map.erase("curvature_vs_speed/interpolation_type");
   }
@@ -155,40 +180,53 @@ void SpeedForCurvatureParameters::loadFromConfig(const mcm::msg::KeyValueArray &
   }
 
   // Print warnings to help find ignored paramters
-  for (auto const &it : config_map) {
+  for (auto const & it : config_map) {
     RCLCPP_WARN(node_->get_logger(), "Ignoring unknown configuration value '%s'", it.first.c_str());
   }
 }
 
-void SpeedForCurvatureParameters::readToConfig(mcm::msg::KeyValueArray &config) const
+void SpeedForCurvatureParameters::readToConfig(mcm::msg::KeyValueArray & config) const
 {
   mcm::msg::KeyValueArray::SharedPtr msg = std::make_shared<mcm::msg::KeyValueArray>();
   config.header.stamp = rclcpp::Clock().now();
 
-  addItem(config, "curvature_filter_size",
-          std::to_string(curvature_filter_size_));
-  addItem(config, "lateral_acceleration_mode",
-          use_speed_from_accel_constant_ ? "1" : "0");
-  addItem(config, "max_lateral_acceleration",
-          std::to_string(max_lateral_accel_mss_));
-  addItem(config, "curvature_vs_speed/interpolation_type",
-          speed_curve_.interpolationTypeString());
+  addItem(
+    config, "curvature_filter_size",
+    std::to_string(curvature_filter_size_));
+  addItem(
+    config, "lateral_acceleration_mode",
+    use_speed_from_accel_constant_ ? "1" : "0");
+  addItem(
+    config, "max_lateral_acceleration",
+    std::to_string(max_lateral_accel_mss_));
+  addItem(
+    config, "curvature_vs_speed/interpolation_type",
+    speed_curve_.interpolationTypeString());
 
   for (size_t i = 0; i < speed_curve_.numPoints(); i++) {
     char base_key[1024];
     snprintf(base_key, sizeof(base_key), "curvature_vs_speed/values/%zu", i);
 
-    addItem(config, std::string(base_key) + "/0",
-            std::to_string(speed_curve_.getPoint(i).first));
-    addItem(config, std::string(base_key) + "/1",
-            std::to_string(speed_curve_.getPoint(i).second));
+    addItem(
+      config, std::string(base_key) + "/0",
+      std::to_string(speed_curve_.getPoint(i).first));
+    addItem(
+      config, std::string(base_key) + "/1",
+      std::to_string(speed_curve_.getPoint(i).second));
   }
 }
 
-static double estimateCurvature(const Route &route,
-                                const size_t index,
-                                double filter_size)
+// Estimate the route's curvature at a point, or return 0 if it can't be
+// estimated.
+static double estimateCurvature(
+  const Route & route,
+  const size_t index,
+  double filter_size)
 {
+  if (filter_size == 0.0 || !std::isfinite(filter_size)) {
+    return 0.0;
+  }
+
   // Sample the route at the specified point
   mnm::msg::RoutePosition pos1;
   pos1.id = route.points[index].id();
@@ -203,23 +241,35 @@ static double estimateCurvature(const Route &route,
   pos2.distance += filter_size;
 
   // Get the actual route samples
+  // A route with a single point can't be extrapolated from.
   RoutePoint pt0;
-  interpolateRoutePosition(pt0, route, pos0, true);
   RoutePoint pt1;
-  interpolateRoutePosition(pt1, route, pos1, true);
   RoutePoint pt2;
-  interpolateRoutePosition(pt2, route, pos2, true);
+  if (!interpolateRoutePosition(pt0, route, pos0, true) ||
+    !interpolateRoutePosition(pt1, route, pos1, true) ||
+    !interpolateRoutePosition(pt2, route, pos2, true))
+  {
+    return 0.0;
+  }
+
+  // Samples in the same place have no direction between them.
+  const tf2::Vector3 incoming = pt1.position() - pt0.position();
+  const tf2::Vector3 outgoing = pt2.position() - pt1.position();
+  if (incoming.length() < 1e-6 || outgoing.length() < 1e-6) {
+    return 0.0;
+  }
 
   // Approximate the incoming tangent vector
-  const tf2::Vector3 T0 = (pt1.position() - pt0.position()).normalized();
+  const tf2::Vector3 T0 = incoming.normalized();
   // Approximate the outgoing tangent vector
-  const tf2::Vector3 T1 = (pt2.position() - pt1.position()).normalized();
+  const tf2::Vector3 T1 = outgoing.normalized();
   // k ~ ||dT / ds||
-  return ((T1-T0)/filter_size).length();
+  return ((T1 - T0) / filter_size).length();
 }
 
-static double maxSpeedForCurvature(double curvature,
-                                   const SpeedForCurvatureParameters &params)
+static double maxSpeedForCurvature(
+  double curvature,
+  const SpeedForCurvatureParameters & params)
 {
   double k = std::abs(curvature);
 
@@ -231,7 +281,7 @@ static double maxSpeedForCurvature(double curvature,
     if (k < 1e-4) {
       return max_speed;
     } else {
-      return std::min(max_speed, std::sqrt(a/k));
+      return std::min(max_speed, std::sqrt(a / k));
     }
   } else {
     return params.speed_curve_.eval(k);
@@ -239,9 +289,9 @@ static double maxSpeedForCurvature(double curvature,
 }
 
 void speedsForCurvature(
-  mnm::msg::RouteSpeedArray &speeds,
-  const Route &route,
-  const SpeedForCurvatureParameters &parameters)
+  mnm::msg::RouteSpeedArray & speeds,
+  const Route & route,
+  const SpeedForCurvatureParameters & parameters)
 {
   speeds.header.stamp = rclcpp::Clock().now();
 
@@ -257,9 +307,8 @@ void speedsForCurvature(
   }
 }
 
-SpeedForObstaclesParameters::SpeedForObstaclesParameters(const rclcpp::Node::SharedPtr& node)
-  :
-  node_(node),
+SpeedForObstaclesParameters::SpeedForObstaclesParameters(const rclcpp::Node::SharedPtr & node)
+: node_(node),
   origin_to_front_m_(2.0),
   origin_to_rear_m_(1.0),
   origin_to_left_m_(1.0),
@@ -272,42 +321,59 @@ SpeedForObstaclesParameters::SpeedForObstaclesParameters(const rclcpp::Node::Sha
 {
 }
 
+// Declare a floating point parameter that can also be set to an integer, since
+// these parameters used to be integers and existing configurations set them so.
+static double declareDouble(rclcpp::Node & node, const std::string & name, double default_value)
+{
+  rcl_interfaces::msg::ParameterDescriptor desc;
+  desc.dynamic_typing = true;
+  node.declare_parameter(name, rclcpp::ParameterValue(default_value), desc);
+
+  const rclcpp::Parameter parameter = node.get_parameter(name);
+  if (parameter.get_type() == rclcpp::ParameterType::PARAMETER_INTEGER) {
+    return static_cast<double>(parameter.as_int());
+  }
+  // Unlike as_double(), this names the parameter if it has the wrong type.
+  return parameter.get_value<double>();
+}
+
 void SpeedForObstaclesParameters::loadFromRosParam()
 {
-  origin_to_front_m_ = node_->declare_parameter("origin_to_front_m", 0);
-  origin_to_rear_m_ = node_->declare_parameter("origin_to_rear_m", 0);
-  origin_to_left_m_ = node_->declare_parameter("origin_to_left_m", 0);
-  origin_to_right_m_ = node_->declare_parameter("origin_to_right_m", 0);
+  origin_to_front_m_ = declareDouble(*node_, "origin_to_front_m", origin_to_front_m_);
+  origin_to_rear_m_ = declareDouble(*node_, "origin_to_rear_m", origin_to_rear_m_);
+  origin_to_left_m_ = declareDouble(*node_, "origin_to_left_m", origin_to_left_m_);
+  origin_to_right_m_ = declareDouble(*node_, "origin_to_right_m", origin_to_right_m_);
 
-  max_distance_m_ = node_->declare_parameter("max_distance_m", 0);
-  min_distance_m_ = node_->declare_parameter("min_distance_m", 0);
-  max_speed_ = node_->declare_parameter("max_speed", 0);
-  min_speed_ = node_->declare_parameter("min_speed", 0);
+  max_distance_m_ = declareDouble(*node_, "max_distance_m", max_distance_m_);
+  min_distance_m_ = declareDouble(*node_, "min_distance_m", min_distance_m_);
+  max_speed_ = declareDouble(*node_, "max_speed", max_speed_);
+  min_speed_ = declareDouble(*node_, "min_speed", min_speed_);
 
-  stop_buffer_m_ = node_->declare_parameter("stop_buffer_m", 0);
+  stop_buffer_m_ = declareDouble(*node_, "stop_buffer_m", stop_buffer_m_);
 }
 
 void generateObstacleData(
-  std::vector<ObstacleData>& obstacle_data,
-  const stu::Transform& g_route_from_obs,
-  const mnm::msg::ObstacleArray& obstacles_msg)
+  std::vector<ObstacleData> & obstacle_data,
+  const stu::Transform & g_route_from_obs,
+  const mnm::msg::ObstacleArray & obstacles_msg)
 {
   obstacle_data.resize(obstacles_msg.obstacles.size());
   for (size_t i = 0; i < obstacle_data.size(); i++) {
-    const mnm::msg::Obstacle &obs_msg = obstacles_msg.obstacles[i];
+    const mnm::msg::Obstacle & obs_msg = obstacles_msg.obstacles[i];
 
     geometry_msgs::msg::Pose pose = obs_msg.pose;
     if (pose.orientation.x == 0.0 &&
-        pose.orientation.y == 0.0 &&
-        pose.orientation.z == 0.0 &&
-        pose.orientation.w == 0.0) {
+      pose.orientation.y == 0.0 &&
+      pose.orientation.z == 0.0 &&
+      pose.orientation.w == 0.0)
+    {
       pose.orientation.w = 1.0;
     }
 
     tf2::Transform g_obs_from_local;
     tf2::fromMsg(pose, g_obs_from_local);
 
-    obstacle_data[i].center = g_route_from_obs*g_obs_from_local.getOrigin();
+    obstacle_data[i].center = g_route_from_obs * g_obs_from_local.getOrigin();
     obstacle_data[i].center.setZ(0.0);
 
     double max_radius = 0.0;
@@ -317,7 +383,7 @@ void generateObstacleData(
       tf2::fromMsg(obs_msg.polygon[j], pt);
 
       max_radius = std::max(max_radius, pt.length());
-      obstacle_data[i].polygon[j] = g_route_from_obs*(g_obs_from_local*pt);
+      obstacle_data[i].polygon[j] = g_route_from_obs * (g_obs_from_local * pt);
       obstacle_data[i].polygon[j].setZ(0.0);
     }
     obstacle_data[i].radius = max_radius;
@@ -325,26 +391,27 @@ void generateObstacleData(
 }
 
 void generateObstacleData(
-  std::vector<ObstacleData>& obstacle_data,
-  const stu::Transform& g_route_from_obs,
-  const mnm::msg::TrackedObjectArray& obstacles_msg)
+  std::vector<ObstacleData> & obstacle_data,
+  const stu::Transform & g_route_from_obs,
+  const mnm::msg::TrackedObjectArray & obstacles_msg)
 {
   obstacle_data.resize(obstacles_msg.objects.size());
   for (size_t i = 0; i < obstacle_data.size(); i++) {
-    const mnm::msg::TrackedObject &obs_msg = obstacles_msg.objects[i];
+    const mnm::msg::TrackedObject & obs_msg = obstacles_msg.objects[i];
 
     geometry_msgs::msg::Pose pose = obs_msg.pose.pose;
     if (pose.orientation.x == 0.0 &&
-        pose.orientation.y == 0.0 &&
-        pose.orientation.z == 0.0 &&
-        pose.orientation.w == 0.0) {
+      pose.orientation.y == 0.0 &&
+      pose.orientation.z == 0.0 &&
+      pose.orientation.w == 0.0)
+    {
       pose.orientation.w = 1.0;
     }
 
     tf2::Transform g_obs_from_local;
     tf2::fromMsg(pose, g_obs_from_local);
 
-    obstacle_data[i].center = g_route_from_obs*g_obs_from_local.getOrigin();
+    obstacle_data[i].center = g_route_from_obs * g_obs_from_local.getOrigin();
     obstacle_data[i].center.setZ(0.0);
 
     double max_radius = 0.0;
@@ -354,7 +421,7 @@ void generateObstacleData(
       tf2::fromMsg(obs_msg.polygon[j], pt);
 
       max_radius = std::max(max_radius, pt.length());
-      obstacle_data[i].polygon[j] = g_route_from_obs*(g_obs_from_local*pt);
+      obstacle_data[i].polygon[j] = g_route_from_obs * (g_obs_from_local * pt);
       obstacle_data[i].polygon[j].setZ(0.0);
     }
     obstacle_data[i].radius = max_radius;
@@ -362,18 +429,18 @@ void generateObstacleData(
 }
 
 void speedsForObstacles(
-  mnm::msg::RouteSpeedArray &speeds,
-  std::vector<DistanceReport> &reports,
-  const Route &route,
-  const mnm::msg::RoutePosition &route_position,
-  const std::vector<ObstacleData> &obstacles,
-  const SpeedForObstaclesParameters &p,
+  mnm::msg::RouteSpeedArray & speeds,
+  std::vector<DistanceReport> & reports,
+  const Route & route,
+  const mnm::msg::RoutePosition & route_position,
+  const std::vector<ObstacleData> & obstacles,
+  const SpeedForObstaclesParameters & p,
   rclcpp::Logger logger)
 {
-  tf2::Vector3 local_fl(p.origin_to_left_m_, p.origin_to_left_m_, 0.0);
-  tf2::Vector3 local_fr(p.origin_to_left_m_, -p.origin_to_right_m_, 0.0);
-  tf2::Vector3 local_br(-p.origin_to_right_m_, -p.origin_to_right_m_, 0.0);
-  tf2::Vector3 local_bl(-p.origin_to_right_m_, p.origin_to_left_m_, 0.0);
+  tf2::Vector3 local_fl(p.origin_to_front_m_, p.origin_to_left_m_, 0.0);
+  tf2::Vector3 local_fr(p.origin_to_front_m_, -p.origin_to_right_m_, 0.0);
+  tf2::Vector3 local_br(-p.origin_to_rear_m_, -p.origin_to_right_m_, 0.0);
+  tf2::Vector3 local_bl(-p.origin_to_rear_m_, p.origin_to_left_m_, 0.0);
   double car_r = 0.0;
   car_r = std::max(car_r, local_fl.length());
   car_r = std::max(car_r, local_fr.length());
@@ -383,7 +450,7 @@ void speedsForObstacles(
   bool skip_point = true;
 
   for (size_t route_index = 0; route_index < route.points.size(); route_index++) {
-    const RoutePoint &point = route.points[route_index];
+    const RoutePoint & point = route.points[route_index];
 
     if (skip_point) {
       if (point.id() == route_position.id) {
@@ -391,26 +458,24 @@ void speedsForObstacles(
       }
       continue;
     }
-    
+
     // Use half of the vehicle width override as the car radius when smaller
     // This is used for tight routes that are known to be safe such as when going
     // though cones. It prevents objects close to the vehicle from causing the vehicle
     // to stop/slow down too much unnecessarily.
     double veh_r = car_r;
-    if (point.hasProperty("vehicle_width_override"))
-    {
+    if (point.hasProperty("vehicle_width_override")) {
       RCLCPP_DEBUG(logger, "Speeds for obstacle found vehicle_width_override property");
       double width = std::atof(point.getProperty("vehicle_width_override").c_str());
 
       // Pick the smaller of the radii
-      if (veh_r >= width/2.0)
-      {
-        veh_r = width/2.0;
+      if (veh_r >= width / 2.0) {
+        veh_r = width / 2.0;
         RCLCPP_WARN(logger, "Vehicle width being overridden to %0.2f", (float)veh_r);
       }
     }
 
-    for (const auto& obstacle: obstacles) {
+    for (const auto & obstacle : obstacles) {
       const tf2::Vector3 v = obstacle.center - point.position();
       const double d = v.length() - veh_r - obstacle.radius;
       if (d > p.max_distance_m_) {
@@ -421,6 +486,14 @@ void speedsForObstacles(
       tf2::Vector3 closest_point = obstacle.center;
 
       double distance = std::numeric_limits<double>::max();
+      if (obstacle.polygon.empty()) {
+        // Without a polygon, the obstacle is a circle.
+        distance = d;
+        if (v.length() > obstacle.radius) {
+          closest_point -= v.normalized() * obstacle.radius;
+        }
+      }
+
       for (size_t i = 1; i < obstacle.polygon.size(); i++) {
         double dist = swri_geometry_util::DistanceFromLineSegment(
           obstacle.polygon[i - 1],
@@ -436,7 +509,9 @@ void speedsForObstacles(
         }
       }
 
-      if (obstacle.polygon.size() > 1) {
+      // Close the polygon.  If it has a single point, this is the distance to
+      // that point.
+      if (!obstacle.polygon.empty()) {
         double dist = swri_geometry_util::DistanceFromLineSegment(
           obstacle.polygon.back(),
           obstacle.polygon.front(),
@@ -464,13 +539,16 @@ void speedsForObstacles(
         report.near = false;
         report.collision = false;
         report.route_index = route_index;
-        report.vehicle_point = point.position() + (closest_point - point.position()).normalized() * veh_r;
+        report.vehicle_point = point.position() + (closest_point - point.position()).normalized() *
+          veh_r;
         report.obstacle_point = closest_point;
+        report.distance = distance;
         reports.push_back(report);
 
-        const double s = std::max(0.0, (distance - p.min_distance_m_) / (
-                                    p.max_distance_m_ - p.min_distance_m_));
-        double speed = (1.0-s)*p.min_speed_ + s*p.max_speed_;
+        const double s = std::max(
+          0.0, (distance - p.min_distance_m_) / (
+            p.max_distance_m_ - p.min_distance_m_));
+        double speed = (1.0 - s) * p.min_speed_ + s * p.max_speed_;
 
         speeds.speeds.emplace_back();
         speeds.speeds.back().id = point.id();
@@ -486,6 +564,7 @@ void speedsForObstacles(
       report.route_index = route_index;
       report.vehicle_point = point.position();
       report.obstacle_point = closest_point;
+      report.distance = distance;
       reports.push_back(report);
 
       speeds.speeds.emplace_back();
@@ -506,14 +585,22 @@ void speedsForObstacles(
   }
 }
 
-  DistanceReport::DistanceReport(bool near, bool collision, size_t routeIndex, const tf2::Vector3& vehiclePoint,
-                                 const tf2::Vector3& obstaclePoint, double distance) : near(near), collision(collision),
-                                                                                       route_index(routeIndex),
-                                                                                       vehicle_point(vehiclePoint),
-                                                                                       obstacle_point(obstaclePoint),
-                                                                                       distance(distance)
-  {}
+DistanceReport::DistanceReport(
+  bool near, bool collision, size_t routeIndex, const tf2::Vector3 & vehiclePoint,
+  const tf2::Vector3 & obstaclePoint, double distance)
+: near(near), collision(collision),
+  route_index(routeIndex),
+  vehicle_point(vehiclePoint),
+  obstacle_point(obstaclePoint),
+  distance(distance)
+{}
 
-  DistanceReport::DistanceReport()
-  {}
+DistanceReport::DistanceReport()
+: near(false),
+  collision(false),
+  route_index(0),
+  vehicle_point(0.0, 0.0, 0.0),
+  obstacle_point(0.0, 0.0, 0.0),
+  distance(0.0)
+{}
 }  // namespace swri_route_util

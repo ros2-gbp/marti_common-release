@@ -2,7 +2,6 @@
 # *****************************************************************************
 #
 # Copyright (c) 2026, Southwest Research Institute® (SwRI®)
-# All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are met:
@@ -11,14 +10,14 @@
 #     * Redistributions in binary form must reproduce the above copyright
 #       notice, this list of conditions and the following disclaimer in the
 #       documentation and/or other materials provided with the distribution.
-#     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+#     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 #       names of its contributors may be used to endorse or promote products
 #       derived from this software without specific prior written permission.
 #
 # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 # AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 # IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-# ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 # DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 # (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 # LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -29,20 +28,18 @@
 # *****************************************************************************
 
 import math
-import os
 import re
 import time
 import unittest
 
-import pytest
-
-import ament_index_python
-import launch
-import launch_testing
-import rclpy
 from geometry_msgs.msg import PoseStamped
 from gps_msgs.msg import GPSFix
+import launch
 from launch_ros.actions import Node
+import launch_testing
+from launch_testing.util.proc_lookup import NoMatchingProcessException
+import pytest
+import rclpy
 
 ORIGIN_LAT = 29.45
 ORIGIN_LON = -98.61
@@ -85,21 +82,17 @@ def pose_stamped_origin():
 
 
 # Both origins describe the same local frame, so the node's report must be the
-# same for each.
+# same for each. It must also be the same if ROS arguments come before the frames.
 @pytest.mark.launch_test
-@launch_testing.parametrize('origin', [gps_fix_origin(), pose_stamped_origin()])
-def generate_test_description(origin):
-    # lat_lon_tf_echo is installed to bin/ rather than lib/<package>, so it is
-    # launched by path instead of as a launch_ros Node.
-    echo = launch.actions.ExecuteProcess(
-        cmd=[
-            os.path.join(
-                ament_index_python.get_package_prefix('swri_transform_util'),
-                'bin', 'lat_lon_tf_echo'),
-            'far_field',
-            'base_link',
-        ],
-        name='lat_lon_tf_echo',
+@launch_testing.parametrize('origin, ros_arguments', [
+    (gps_fix_origin(), []),
+    (pose_stamped_origin(), ['--ros-args', '--remap', 'unused:=also_unused', '--']),
+])
+def generate_test_description(origin, ros_arguments):
+    echo = Node(
+        package='swri_transform_util',
+        executable='lat_lon_tf_echo',
+        arguments=[*ros_arguments, 'far_field', 'base_link'],
         # The node reports with printf, which a pipe would buffer indefinitely.
         emulate_tty=True,
         output='screen',
@@ -151,8 +144,13 @@ class LatLonTfEchoOriginTest(unittest.TestCase):
             publisher.publish(origin)
             # waitFor() searches stderr unless told otherwise, and the node
             # reports on stdout.
-            reported = proc_output.waitFor(
-                OUTPUT_RE, process=echo, timeout=0.5, stream='stdout')
+            try:
+                reported = proc_output.waitFor(
+                    OUTPUT_RE, process=echo, timeout=0.5, stream='stdout')
+            except NoMatchingProcessException:
+                # waitFor() raises this, rather than returning False, if the
+                # node is slow to start and hasn't printed anything yet.
+                pass
         self.assertTrue(reported, 'lat_lon_tf_echo never reported a position')
 
         text = ''.join(output.text.decode()
