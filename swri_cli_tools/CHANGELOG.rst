@@ -2,6 +2,18 @@
 Changelog for package swri_cli_tools
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+4.0.0 (2026-12-27)
+------------------
+* Linting CHANGELOG (`#1017 <https://github.com/swri-robotics/marti_common/issues/1017>`_)
+* Cleaning up copyrights, C++ target versions, and CMake target versions (`#997 <https://github.com/swri-robotics/marti_common/issues/997>`_)
+* Handle nodes without parameter services in ros2 swri document (`#993 <https://github.com/swri-robotics/marti_common/issues/993>`_)
+* Swri document node info (`#992 <https://github.com/swri-robotics/marti_common/issues/992>`_)
+* Updating documentation (`#838 <https://github.com/swri-robotics/marti_common/issues/838>`_)
+* Standardize BSD license headers and enable ament_copyright (`#824 <https://github.com/swri-robotics/marti_common/issues/824>`_)
+* Enable flake8 and pep257 (`#820 <https://github.com/swri-robotics/marti_common/issues/820>`_)
+* Add ament_lint_auto and pre-commit, enable xmllint and lint_cmake (`#819 <https://github.com/swri-robotics/marti_common/issues/819>`_)
+* Contributors: David Anthony
+
 3.12.0 (2026-09-20)
 -------------------
 * Clean up dependencies and narrow location where they are accessed (`#813 <https://github.com/swri-robotics/marti_common/issues/813>`_)
@@ -69,6 +81,7 @@ Changelog for package swri_cli_tools
 3.7.0 (2024-09-06)
 ------------------
 * Fix Unit Test Failures (`#740 <https://github.com/swri-robotics/marti_common/issues/740>`_)
+
   * Fixing inverse transform
   * Fixing various CI build failures.
 * Contributors: David Anthony
@@ -76,6 +89,7 @@ Changelog for package swri_cli_tools
 3.6.1 (2023-09-11)
 ------------------
 * Fixing Buildfarm Issues (`#716 <https://github.com/swri-robotics/marti_common/issues/716>`_)
+
   * Cleaning up code to fix build farm errors
 * Contributors: David Anthony
 
@@ -92,7 +106,8 @@ Changelog for package swri_cli_tools
 
 3.5.2 (2023-05-30)
 ------------------
-* Add CLI Tools to ROS 2 (`#701 <https://github.com/danthony06/marti_common/issues/701>`_)
+* Add CLI Tools to ROS 2 (`#701 <https://github.com/swri-robotics/marti_common/issues/701>`_)
+
   * Add ability to document running system for either all nodes or a set of nodes.
 * Contributors: David Anthony
 
