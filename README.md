@@ -1,120 +1,81 @@
-MARTI Common
---------
+# swri_transform_util
 
-This repository provides utility packages created at [Southwest Research Institute](https://www.swri.org) for working with [ROS 2](https://www.ros.org).
+`swri_transform_util` provides C++ and Python utilities and ROS 2 nodes for transforming between TF2 frames and geographic coordinate frames (WGS84, UTM, and local XY), as well as managing local XY origins.
 
-Packages
---------
+Part of the [marti_common](https://github.com/swri-robotics/marti_common) repository.
 
-| Package | Description |
-| :--- | :--- |
-| [`swri_cli_tools`](swri_cli_tools/README.md) | `ros2 swri` CLI extension for introspecting running ROS 2 systems. |
-| [`swri_console_util`](swri_console_util/README.md) | C++ terminal progress bar utility with elapsed/remaining time estimates and pause/resume. |
-| [`swri_dbw_interface`](swri_dbw_interface/README.md) | Drive-by-wire (DBW) ROS topic interface specification and shared state constants. |
-| [`swri_geometry_util`](swri_geometry_util/README.md) | C++ geometry routines for lines, planes, polygons (GEOS), and cubic splines. |
-| [`swri_image_util`](swri_image_util/README.md) | C++ image manipulation library and composable ROS 2 image processing nodes. |
-| [`swri_math_util`](swri_math_util/README.md) | C++ math utilities: angle wrapping, 1D interpolation, RANSAC, random sampling, and ring/stat buffers. |
-| [`swri_opencv_util`](swri_opencv_util/README.md) | C++ OpenCV utilities for image blending, color conversion, and 2D/3D RANSAC model fitting. |
-| [`swri_route_util`](swri_route_util/README.md) | C++ utilities and visualization node for working with `marti_nav_msgs` routes and obstacles. |
-| [`swri_serial_util`](swri_serial_util/README.md) | C++ POSIX/termios serial port wrapper library. |
-| [`swri_transform_util`](swri_transform_util/README.md) | Coordinate frame transforms (TF2, WGS84, UTM, local XY), georeferencing, and origin management nodes. |
-
-Installation (ROS 2 Humble, Jazzy, Lyrical)
-------------
-
-If you have installed ROS 2, you can install any of the packages in this repository with `apt`:
+## Installation
 
 ```bash
-sudo apt-get install ros-${ROS_DISTRO}-<package>
+sudo apt-get install ros-${ROS_DISTRO}-swri-transform-util
 ```
 
-Building From Source (ROS 2 Humble, Jazzy, Lyrical)
-------------
+## C++ Library
 
-These directions assume you have already set up `rosdep`. See the [rosdep documentation](https://docs.ros.org/en/rolling/Tutorials/Intermediate/Rosdep.html) for help setting up `rosdep`.
+In `CMakeLists.txt`:
 
-1. If you don't have a colcon workspace, create one:
+```cmake
+find_package(swri_transform_util REQUIRED)
+target_link_libraries(my_target PRIVATE swri_transform_util::swri_transform_util)
+```
 
-    ```bash
-    mkdir -p $HOME/workspace/src
-    cd $HOME/workspace/src
-    ```
+`swri_transform_util::Transform` extends the `tf2::Transform` model to support non-rectilinear transforms (such as WGS84 latitude/longitude and UTM). `swri_transform_util::TransformManager` wraps a `tf2_ros::Buffer` along with `LocalXyWgs84Util`, `Wgs84Transformer`, and `UtmTransformer` to look up transforms between TF frames and special frames (`wgs84`, `utm`, `local_xy`).
 
-2. Check out the source code
+### Key Public Headers
 
-    ```bash
-    cd $HOME/workspace/src
-    git clone https://github.com/swri-robotics/marti_common.git
-    ```
+- `swri_transform_util/transform.hpp`, `transformer.hpp`, `transform_manager.hpp`: `Transform`, `Transformer`, and `TransformManager`.
+- `swri_transform_util/frames.hpp`: special frame constants (`_wgs84_frame`, `_utm_frame`, `_local_xy_frame`, `_tf_frame`).
+- `swri_transform_util/local_xy_util.hpp`: `LocalXyWgs84Util`, `LocalXyFromWgs84`, `Wgs84FromLocalXy` (subscribes to `/local_xy_origin`).
+  See [Local XY origin parameters](#local-xy-origin-parameters).
+- `swri_transform_util/utm_util.hpp`, `utm_transformer.hpp`, `wgs84_transformer.hpp`: PROJ/GeographicLib-backed WGS84 and UTM conversions and transformers.
+- `swri_transform_util/transform_util.hpp`, `earth_constants.hpp`, `tf2_util.hpp`: geodesy helpers (`GreatCircleDistance`, `GetBearing`, `GetMidpointLatLon`), heading/yaw conversion, covariance helpers, and `tf2` quaternion helpers.
+- `swri_transform_util/georeference.hpp`: `GeoReference` loader for YAML `.geo` image georeferencing files.
 
-3. Install dependencies:
+### Local XY Origin Parameters
 
-    ```bash
-    # (In the root of this repository)
-    rosdep install --from-paths . --ignore-src
-    ```
+`LocalXyWgs84Util` declares these parameters on the node it is given, unless the node already has them. This includes every node that uses a `TransformManager`. A node that declares them itself must do so first. They are read when an origin arrives on `/local_xy_origin`.
 
-4. Build
+- `local_xy_frame` (`string`, default `"map"`): local XY frame ID to use when the origin message has an empty frame ID, as in some older bag files.
+- `local_xy_ignore_reference_angle` (`bool`, default `false`): point the local X axis east, whatever the orientation in the origin message.
 
-    ```bash
-    cd $HOME/workspace
-    colcon build
-    ```
+## Python Package
 
-Build Status
-------------
+- `swri_transform_util.origin_manager`: `OriginManager` (publishes `/local_xy_origin`, `/diagnostics`, and identity TF) and position validation helpers.
+- `swri_transform_util.wgs84_transformer`: `Wgs84Transformer` (`wgs84_to_local_xy`, `local_xy_to_wgs84`) and `yaw_from_quaternion`.
 
-### Branches
+## Nodes and Tools
 
-&nbsp; | **Humble** | **Jazzy** | **Lyrical** | **Rolling**
-:--- | :---: | :---: | :---: | :---:
-Branch | [`humble`](https://github.com/swri-robotics/marti_common/tree/ros2-devel) | [`jazzy`](https://github.com/swri-robotics/marti_common/tree/ros2-devel) | [`lyrical`](https://github.com/swri-robotics/marti_common/tree/ros2-devel) | [`rolling`](https://github.com/swri-robotics/marti_common/tree/ros2-devel)
+### `initialize_origin.py`
 
-### Released Versions
+Python node (`ros2 run swri_transform_util initialize_origin.py`) that initializes and publishes the local XY origin. An example launch file is provided in `launch/initialize_origin.launch`.
 
-&nbsp; | **Humble** | **Jazzy** | **Lyrical** | **Rolling**
-:--- | :---: | :---: | :---: | :---:
-Version | [![ROS2 Humble](https://img.shields.io/ros/v/humble/marti_common.svg?style=flat-square)](https://index.ros.org/r/marti_common/#humble) | [![ROS2 Jazzy](https://img.shields.io/ros/v/jazzy/marti_common.svg?style=flat-square)](https://index.ros.org/r/marti_common/#jazzy) | [![ROS2 Lyrical](https://img.shields.io/ros/v/lyrical/marti_common.svg?style=flat-square)](https://index.ros.org/r/marti_common/#lyrical) | [![ROS2 Rolling](https://img.shields.io/ros/v/rolling/marti_common.svg?style=flat-square)](https://index.ros.org/r/marti_common/#rolling)
+- **Subscribed topics:** `gps` (`gps_msgs/msg/GPSFix`, configurable via `local_xy_gpsfix_topic`), `fix` (`sensor_msgs/msg/NavSatFix`, configurable via `local_xy_navsatfix_topic`).
+- **Published topics:** `/local_xy_origin` (`geometry_msgs/msg/PoseStamped`, transient local), `/diagnostics` (`diagnostic_msgs/msg/DiagnosticArray`), and an identity TF (`<local_xy_frame>__identity` -> `<local_xy_frame>`).
+- **Parameters:**
+  - `local_xy_frame` (`string`, default `"map"`): target local XY frame ID.
+  - `local_xy_origin` (`string`, default `"auto"`): `"auto"` to initialize from the first valid GPS fix, or the name of a preset in `local_xy_origins`.
+  - `local_xy_gpsfix_topic` (`string`, default `"gps"`): `GPSFix` input topic.
+  - `local_xy_navsatfix_topic` (`string`, default `"fix"`): `NavSatFix` input topic.
+  - `local_xy_use_gpsfix_track` (`bool`, default `false`): use the GPS fix track as origin heading.
+  - `local_xy_origins`: either a `[lat, lon, alt, heading]` list or a YAML string of named origin dicts. Required unless `local_xy_origin` is `"auto"`; the node exits with an error if it is missing or invalid.
+  - `local_xy_max_origin_distance` (`double`, default `10000.0`): maximum distance in meters from a valid fix when checking origin consistency.
 
-### CI
+### Composable Nodes (`libswri_transform_util_nodes.so`)
 
-&nbsp; | **Humble** | **Jazzy** | **Lyrical** | **Rolling**
-:--- | :---: | :---: | :---: | :---:
-`testing` | [![humble testing](https://github.com/swri-robotics/marti_common/actions/workflows/humble_testing.yml/badge.svg?branch=ros2-devel)](https://github.com/swri-robotics/marti_common/blob/ros2-devel/.github/workflows/humble_testing.yml) | [![jazzy testing](https://github.com/swri-robotics/marti_common/actions/workflows/jazzy_testing.yml/badge.svg?branch=ros2-devel)](https://github.com/swri-robotics/marti_common/blob/ros2-devel/.github/workflows/jazzy_testing.yml) | [![lyrical testing](https://github.com/swri-robotics/marti_common/actions/workflows/lyrical_testing.yml/badge.svg?branch=ros2-devel)](https://github.com/swri-robotics/marti_common/blob/ros2-devel/.github/workflows/lyrical_testing.yml) | [![rolling testing](https://github.com/swri-robotics/marti_common/actions/workflows/rolling_testing.yml/badge.svg?branch=ros2-devel)](https://github.com/swri-robotics/marti_common/blob/ros2-devel/.github/workflows/rolling_testing.yml)
-`main` | [![humble main](https://github.com/swri-robotics/marti_common/actions/workflows/humble_main.yml/badge.svg?branch=ros2-devel)](https://github.com/swri-robotics/marti_common/blob/ros2-devel/.github/workflows/humble_main.yml) | [![jazzy main](https://github.com/swri-robotics/marti_common/actions/workflows/jazzy_main.yml/badge.svg?branch=ros2-devel)](https://github.com/swri-robotics/marti_common/blob/ros2-devel/.github/workflows/jazzy_main.yml) | [![lyrical main](https://github.com/swri-robotics/marti_common/actions/workflows/lyrical_main.yml/badge.svg?branch=ros2-devel)](https://github.com/swri-robotics/marti_common/blob/ros2-devel/.github/workflows/lyrical_main.yml) | not built
+| Component / Default Node Name | Subscribed Topics | Published Topics | Parameters (defaults) |
+| :--- | :--- | :--- | :--- |
+| `swri_transform_util::DynamicTransformPublisher` (`dynamic_transform_publisher`) | — | `/tf` | `parent_frame` (`""`), `child_frame` (`""`), `rate` (`50.0`), `stamp_offset` (`1.0`), `x`/`y`/`z` (`0.0`), `roll`/`pitch`/`yaw` (`0.0`) |
+| `swri_transform_util::GpsTransformPublisher` (`gps_transform_publisher`) | `gps` (`gps_msgs/msg/GPSFix`), `/tf`, `/local_xy_origin` | `/tf` | `parent_frame_id` (`"map"`), `child_frame_id` (`"base_link"`) |
+| `swri_transform_util::ObstacleTransformer` (`obstacle_transformer`) | `object_array` (`marti_nav_msgs/msg/ObstacleArray`), `/tf`, `/local_xy_origin` | `viz_array` (`marti_nav_msgs/msg/ObstacleArray`) | `output_frame` (`"/wgs84"`) |
 
-### amd64 dev
+If a `GPSFix` has a position but its track or altitude is NaN, `GpsTransformPublisher` uses the last known value, or a yaw or altitude of 0 if there is none yet.
 
-&nbsp; | **Humble** | **Jazzy** | **Lyrical** | **Rolling**
-:--- | :---: | :---: | :---: | :---:
-[`marti_common`](https://github.com/swri-robotics/marti_common) | [![dev](https://build.ros2.org/buildStatus/icon?job=Hdev__marti_common__ubuntu_jammy_amd64)](https://build.ros2.org/job/Hdev__marti_common__ubuntu_jammy_amd64/) | [![dev](https://build.ros2.org/buildStatus/icon?job=Jdev__marti_common__ubuntu_noble_amd64)](https://build.ros2.org/job/Jdev__marti_common__ubuntu_noble_amd64/) | [![dev](https://build.ros2.org/buildStatus/icon?job=Ldev__marti_common__ubuntu_resolute_amd64)](https://build.ros2.org/job/Ldev__marti_common__ubuntu_resolute_amd64/) | [![dev](https://build.ros2.org/buildStatus/icon?job=Rdev__marti_common__ubuntu_resolute_amd64)](https://build.ros2.org/job/Rdev__marti_common__ubuntu_resolute_amd64/)
+`GpsTransformPublisher` and `ObstacleTransformer` also have the [local XY origin parameters](#local-xy-origin-parameters), which they declare when their first input message arrives. Set them when starting the node.
 
-### amd64 bin
+### `lat_lon_tf_echo`
 
-Package | **Humble** | **Jazzy** | **Lyrical** | **Rolling**
-:--- | :---: | :---: | :---: | :---:
-[`swri_cli_tools`](https://index.ros.org/p/swri_cli_tools/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_cli_tools__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_cli_tools__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_cli_tools__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_cli_tools__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_cli_tools__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_cli_tools__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_cli_tools__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_cli_tools__ubuntu_resolute_amd64__binary/)
-[`swri_console_util`](https://index.ros.org/p/swri_console_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_console_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_console_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_console_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_console_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_console_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_console_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_console_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_console_util__ubuntu_resolute_amd64__binary/)
-[`swri_dbw_interface`](https://index.ros.org/p/swri_dbw_interface/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_dbw_interface__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_dbw_interface__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_dbw_interface__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_dbw_interface__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_dbw_interface__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_dbw_interface__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_dbw_interface__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_dbw_interface__ubuntu_resolute_amd64__binary/)
-[`swri_geometry_util`](https://index.ros.org/p/swri_geometry_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_geometry_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_geometry_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_geometry_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_geometry_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_geometry_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_geometry_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_geometry_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_geometry_util__ubuntu_resolute_amd64__binary/)
-[`swri_image_util`](https://index.ros.org/p/swri_image_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_image_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_image_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_image_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_image_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_image_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_image_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_image_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_image_util__ubuntu_resolute_amd64__binary/)
-[`swri_math_util`](https://index.ros.org/p/swri_math_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_math_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_math_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_math_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_math_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_math_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_math_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_math_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_math_util__ubuntu_resolute_amd64__binary/)
-[`swri_opencv_util`](https://index.ros.org/p/swri_opencv_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_opencv_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_opencv_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_opencv_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_opencv_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_opencv_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_opencv_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_opencv_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_opencv_util__ubuntu_resolute_amd64__binary/)
-[`swri_route_util`](https://index.ros.org/p/swri_route_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_route_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_route_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_route_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_route_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_route_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_route_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_route_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_route_util__ubuntu_resolute_amd64__binary/)
-[`swri_serial_util`](https://index.ros.org/p/swri_serial_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_serial_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_serial_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_serial_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_serial_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_serial_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_serial_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_serial_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_serial_util__ubuntu_resolute_amd64__binary/)
-[`swri_transform_util`](https://index.ros.org/p/swri_transform_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_uJ64__swri_transform_util__ubuntu_jammy_amd64__binary)](https://build.ros2.org/job/Hbin_uJ64__swri_transform_util__ubuntu_jammy_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_uN64__swri_transform_util__ubuntu_noble_amd64__binary)](https://build.ros2.org/job/Jbin_uN64__swri_transform_util__ubuntu_noble_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_uR64__swri_transform_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Lbin_uR64__swri_transform_util__ubuntu_resolute_amd64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_uR64__swri_transform_util__ubuntu_resolute_amd64__binary)](https://build.ros2.org/job/Rbin_uR64__swri_transform_util__ubuntu_resolute_amd64__binary/)
+Command-line utility that subscribes to `/tf`, `/tf_static`, and `/local_xy_origin` and prints the latitude, longitude, and heading of `target_frame_id` relative to `fixed_frame_id` at 1 Hz:
 
-### arm64 bin
-
-Package | **Humble** | **Jazzy** | **Lyrical** | **Rolling**
-:--- | :---: | :---: | :---: | :---:
-[`swri_cli_tools`](https://index.ros.org/p/swri_cli_tools/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_cli_tools__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_cli_tools__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_cli_tools__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_cli_tools__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_cli_tools__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_cli_tools__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_cli_tools__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_cli_tools__ubuntu_resolute_arm64__binary/)
-[`swri_console_util`](https://index.ros.org/p/swri_console_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_console_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_console_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_console_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_console_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_console_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_console_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_console_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_console_util__ubuntu_resolute_arm64__binary/)
-[`swri_dbw_interface`](https://index.ros.org/p/swri_dbw_interface/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_dbw_interface__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_dbw_interface__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_dbw_interface__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_dbw_interface__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_dbw_interface__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_dbw_interface__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_dbw_interface__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_dbw_interface__ubuntu_resolute_arm64__binary/)
-[`swri_geometry_util`](https://index.ros.org/p/swri_geometry_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_geometry_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_geometry_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_geometry_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_geometry_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_geometry_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_geometry_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_geometry_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_geometry_util__ubuntu_resolute_arm64__binary/)
-[`swri_image_util`](https://index.ros.org/p/swri_image_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_image_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_image_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_image_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_image_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_image_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_image_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_image_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_image_util__ubuntu_resolute_arm64__binary/)
-[`swri_math_util`](https://index.ros.org/p/swri_math_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_math_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_math_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_math_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_math_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_math_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_math_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_math_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_math_util__ubuntu_resolute_arm64__binary/)
-[`swri_opencv_util`](https://index.ros.org/p/swri_opencv_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_opencv_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_opencv_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_opencv_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_opencv_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_opencv_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_opencv_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_opencv_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_opencv_util__ubuntu_resolute_arm64__binary/)
-[`swri_route_util`](https://index.ros.org/p/swri_route_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_route_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_route_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_route_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_route_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_route_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_route_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_route_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_route_util__ubuntu_resolute_arm64__binary/)
-[`swri_serial_util`](https://index.ros.org/p/swri_serial_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_serial_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_serial_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_serial_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_serial_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_serial_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_serial_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_serial_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_serial_util__ubuntu_resolute_arm64__binary/)
-[`swri_transform_util`](https://index.ros.org/p/swri_transform_util/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Hbin_ujv8_uJv8__swri_transform_util__ubuntu_jammy_arm64__binary)](https://build.ros2.org/job/Hbin_ujv8_uJv8__swri_transform_util__ubuntu_jammy_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Jbin_unv8_uNv8__swri_transform_util__ubuntu_noble_arm64__binary)](https://build.ros2.org/job/Jbin_unv8_uNv8__swri_transform_util__ubuntu_noble_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Lbin_armv8_uRv8__swri_transform_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Lbin_armv8_uRv8__swri_transform_util__ubuntu_resolute_arm64__binary/) | [![bin](https://build.ros2.org/buildStatus/icon?job=Rbin_unv8_uRv8__swri_transform_util__ubuntu_resolute_arm64__binary)](https://build.ros2.org/job/Rbin_unv8_uRv8__swri_transform_util__ubuntu_resolute_arm64__binary/)
+```bash
+ros2 run swri_transform_util lat_lon_tf_echo <fixed_frame_id> <target_frame_id>
+```
