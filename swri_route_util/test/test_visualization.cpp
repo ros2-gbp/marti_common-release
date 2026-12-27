@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
 // Copyright (c) 2026, Southwest Research Institute® (SwRI®)
-// All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -26,12 +25,24 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // *****************************************************************************
+#include <cstddef>
 #include <string>
 #include <vector>
 
-#include <gtest/gtest.h>
+#include <geometry_msgs/msg/point.hpp>
+#include <marti_nav_msgs/msg/obstacle.hpp>
+#include <marti_nav_msgs/msg/obstacle_array.hpp>
+#include <marti_nav_msgs/msg/route_speed_array.hpp>
+#include <std_msgs/msg/color_rgba.hpp>
+#include <tf2/LinearMath/Vector3.hpp>
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 
-#include <swri_route_util/visualization.h>
+#include "gtest/gtest.h"
+
+#include "swri_route_util/route.hpp"
+#include "swri_route_util/route_point.hpp"
+#include "swri_route_util/visualization.hpp"
 
 namespace
 {
@@ -45,8 +56,8 @@ geometry_msgs::msg::Point makePoint(double x, double y)
 }
 
 marti_nav_msgs::msg::Obstacle makeObstacle(
-  const std::string &id,
-  const std::vector<geometry_msgs::msg::Point> &polygon)
+  const std::string & id,
+  const std::vector<geometry_msgs::msg::Point> & polygon)
 {
   marti_nav_msgs::msg::Obstacle obstacle;
   obstacle.id = id;
@@ -86,7 +97,7 @@ TEST(MarkerArrayForObstacles, DrawsAClosedLineStripPerObstacle)
     markers, obstacles, "obstacles", makeColor(1.0, 0.0, 0.0, 1.0), 0.25);
 
   ASSERT_EQ(1U, markers.markers.size());
-  const visualization_msgs::msg::Marker &m = markers.markers.front();
+  const visualization_msgs::msg::Marker & m = markers.markers.front();
 
   EXPECT_EQ("map", m.header.frame_id);
   EXPECT_EQ(42, m.header.stamp.sec);
@@ -191,7 +202,38 @@ TEST(MarkerArrayForObstacles, ClearsAnyExistingMarkers)
   EXPECT_EQ(1U, markers.markers.size());
 }
 
-int main(int argc, char **argv)
+TEST(MarkerForRouteSpeeds, ReplacesExistingPointsAndColors)
+{
+  swri_route_util::Route route;
+  for (const double x : {0.0, 10.0}) {
+    swri_route_util::RoutePoint point;
+    point.setPosition(tf2::Vector3(x, 0.0, 0.0));
+    point.setId(x == 0.0 ? "a" : "b");
+    route.points.push_back(point);
+  }
+  route.rebuildPointIndex();
+
+  marti_nav_msgs::msg::RouteSpeedArray speeds;
+  speeds.speeds.resize(1);
+  speeds.speeds[0].id = "a";
+  speeds.speeds[0].distance = 4.0;
+  speeds.speeds[0].speed = 2.0;
+
+  visualization_msgs::msg::Marker marker;
+  marker.points.assign(3, makePoint(100.0, 100.0));
+  marker.colors.assign(3, makeColor(1.0, 0.0, 0.0, 1.0));
+  swri_route_util::markerForRouteSpeeds(marker, route, speeds, 1.0);
+
+  // A line from the speed's position, as long as the speed, to the left.
+  ASSERT_EQ(2U, marker.points.size());
+  EXPECT_DOUBLE_EQ(4.0, marker.points[0].x);
+  EXPECT_DOUBLE_EQ(0.0, marker.points[0].y);
+  EXPECT_DOUBLE_EQ(4.0, marker.points[1].x);
+  EXPECT_DOUBLE_EQ(2.0, marker.points[1].y);
+  EXPECT_TRUE(marker.colors.empty());
+}
+
+int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
