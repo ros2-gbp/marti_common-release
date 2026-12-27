@@ -1,6 +1,5 @@
-# Copyright (c) 2023, Southwest Research Institute® (SwRI®)
-# All rights reserved.
-# 
+# Copyright (c) 2023-2026, Southwest Research Institute® (SwRI®)
+#
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are met:
 #     * Redistributions of source code must retain the above copyright
@@ -8,14 +7,14 @@
 #     * Redistributions in binary form must reproduce the above copyright
 #       notice, this list of conditions and the following disclaimer in the
 #       documentation and/or other materials provided with the distribution.
-#     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+#     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 #       names of its contributors may be used to endorse or promote products
 #       derived from this software without specific prior written permission.
-# 
+#
 # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 # AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 # IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-# ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 # DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 # (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 # LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -28,9 +27,10 @@ from ros2cli.command import CommandExtension
 
 
 class SwriCommand(CommandExtension):
-    """Execute SwRI CLI command"""
+    """Execute SwRI CLI command."""
+
     def add_arguments(self, parser, cli_name):
-        """Add arguments"""
+        """Add arguments."""
         self._subparser = parser
         add_subparsers_on_demand(
             parser,
@@ -40,7 +40,7 @@ class SwriCommand(CommandExtension):
             required=False)
 
     def main(self, *, parser, args):
-        """ Create command """
+        """Create command."""
         if not hasattr(args, '_verb'):
             self._subparser.print_help()
             return 0
