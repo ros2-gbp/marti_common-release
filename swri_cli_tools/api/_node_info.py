@@ -1,6 +1,5 @@
-# Copyright (c) 2023, Southwest Research Institute® (SwRI®)
-# All rights reserved.
-# 
+# Copyright (c) 2023-2026, Southwest Research Institute® (SwRI®)
+#
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are met:
 #     * Redistributions of source code must retain the above copyright
@@ -8,14 +7,14 @@
 #     * Redistributions in binary form must reproduce the above copyright
 #       notice, this list of conditions and the following disclaimer in the
 #       documentation and/or other materials provided with the distribution.
-#     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+#     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 #       names of its contributors may be used to endorse or promote products
 #       derived from this software without specific prior written permission.
-# 
+#
 # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 # AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 # IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-# ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 # DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 # (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 # LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -24,6 +23,7 @@
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 from ros2node.api import TopicInfo
+
 from swri_cli_tools.api._parameter_info import ParameterInfo
 
 
@@ -32,22 +32,26 @@ class NodeInfo:
 
     def __init__(self,
                  name: str = None,
-                 publishers: list[TopicInfo] = [],
-                 subscribers: list[TopicInfo] = [],
-                 service_servers: list[TopicInfo] = [],
-                 service_clients: list[TopicInfo] = [],
-                 action_servers: list[TopicInfo] = [],
-                 action_clients: list[TopicInfo] = [],
-                 parameters: list[ParameterInfo] = []) -> None:
-        """Construct node information class."""
+                 publishers: list[TopicInfo] = None,
+                 subscribers: list[TopicInfo] = None,
+                 service_servers: list[TopicInfo] = None,
+                 service_clients: list[TopicInfo] = None,
+                 action_servers: list[TopicInfo] = None,
+                 action_clients: list[TopicInfo] = None,
+                 parameters: list[ParameterInfo] = None) -> None:
+        """
+        Construct node information class.
+
+        This copies the lists, so nodes don't share them with each other or the caller.
+        """
         self._name = name
-        self._publishers = publishers
-        self._subscribers = subscribers
-        self._service_servers = service_servers
-        self._service_clients = service_clients
-        self._action_servers = action_servers
-        self._action_clients = action_clients
-        self._parameters = parameters
+        self._publishers = list(publishers or [])
+        self._subscribers = list(subscribers or [])
+        self._service_servers = list(service_servers or [])
+        self._service_clients = list(service_clients or [])
+        self._action_servers = list(action_servers or [])
+        self._action_clients = list(action_clients or [])
+        self._parameters = list(parameters or [])
 
     @property
     def name(self):
@@ -76,9 +80,9 @@ class NodeInfo:
         """Add subscriber connection information to node."""
         self._subscribers.append(connection)
 
-    def add_subscribers(self, connection: TopicInfo):
+    def add_subscribers(self, connections: list[TopicInfo]):
         """Add subscriber connection information to node."""
-        self._subscribers.append(connection)
+        self._subscribers += connections
 
     @property
     def subscribers(self):
