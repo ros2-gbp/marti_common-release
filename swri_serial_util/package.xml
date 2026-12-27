@@ -2,19 +2,24 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>swri_serial_util</name>
-  <version>3.12.0</version>
+  <version>4.0.0</version>
   <description>
-    Contains nodes and utilities for serial communication in ROS.
+    C++ utilities for serial communication.
   </description>
-  <author>Marc Alban</author>
   <maintainer email="swri-robotics@swri.org">Southwest Research Institute</maintainer>
   <license>BSD</license>
-  <url>https://github.com/swri-robotics/marti_common</url>
-  
+  <url type="website">https://github.com/swri-robotics/marti_common</url>
+  <url type="repository">https://github.com/swri-robotics/marti_common</url>
+  <url type="bugtracker">https://github.com/swri-robotics/marti_common/issues</url>
+  <author>Marc Alban</author>
+
   <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
   </export>
 </package>
-
