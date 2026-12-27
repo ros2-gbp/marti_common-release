@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
-// Copyright (c) 2014, Southwest Research Institute® (SwRI®)
-// All rights reserved.
+// Copyright (c) 2014-2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -27,21 +26,12 @@
 //
 // *****************************************************************************
 
-#ifndef OPENCV_UTIL_CONVERT_H_
-#define OPENCV_UTIL_CONVERT_H_
+#ifndef SWRI_OPENCV_UTIL__CONVERT_H_
+#define SWRI_OPENCV_UTIL__CONVERT_H_
 
-#include <opencv2/core/core.hpp>
+#warning swri_opencv_util/convert.h is deprecated and will be removed in a \
+  future release. Include swri_opencv_util/convert.hpp instead.
 
-namespace swri_opencv_util
-{
-  cv::Mat ToBgra8(
-      const cv::Mat& mat,
-      const cv::Mat& mask = cv::Mat(),
-      bool is_rgb = false,
-      double a = 0.0, // assume auto-scaling
-      double b = 0.0);
-      
-  void SetAlpha(cv::Mat& mat, uint8_t alpha);
-}
+#include "swri_opencv_util/convert.hpp"
 
-#endif  // OPENCV_UTIL_CONVERT_H_
+#endif  // SWRI_OPENCV_UTIL__CONVERT_H_
