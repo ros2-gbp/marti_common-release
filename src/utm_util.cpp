@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
-// Copyright (c) 2014, Southwest Research Institute® (SwRI®)
-// All rights reserved.
+// Copyright (c) 2014-2026, Southwest Research Institute® (SwRI®)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -27,223 +26,220 @@
 //
 // *****************************************************************************
 
-#include <swri_transform_util/utm_util.h>
+#include "swri_transform_util/utm_util.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <mutex>
 
-#include <swri_math_util/constants.h>
-
 namespace swri_transform_util
 {
-  namespace
-  {
-    PJ* CreateNormalizedUtmTransform(int zone, bool south)
-    {
-      char dst_args[96];
-      snprintf(
-          dst_args,
-          sizeof(dst_args),
-          "+proj=utm +datum=WGS84 +zone=%d%s +type=crs",
-          zone,
-          south ? " +south" : "");
+namespace
+{
+PJ * CreateNormalizedUtmTransform(int zone, bool south)
+{
+  char dst_args[96];
+  snprintf(
+    dst_args,
+    sizeof(dst_args),
+    "+proj=utm +datum=WGS84 +zone=%d%s +type=crs",
+    zone,
+    south ? " +south" : "");
 
-      PJ* transform = proj_create_crs_to_crs(
-          PJ_DEFAULT_CTX,
-          "+proj=longlat +datum=WGS84 +type=crs",
-          dst_args,
-          NULL);
+  PJ * transform = proj_create_crs_to_crs(
+    PJ_DEFAULT_CTX,
+    "+proj=longlat +datum=WGS84 +type=crs",
+    dst_args,
+    NULL);
 
-      if (transform == nullptr)
-      {
-        return nullptr;
-      }
-
-      PJ* normalized = proj_normalize_for_visualization(PJ_DEFAULT_CTX, transform);
-      if (normalized != nullptr)
-      {
-        proj_destroy(transform);
-        transform = normalized;
-      }
-
-      return transform;
-    }
+  if (transform == nullptr) {
+    return nullptr;
   }
 
-  uint32_t GetZone(double longitude)
-  {
-    int32_t zone = static_cast<int32_t>((longitude + 180.0) / 6.0) + 1;
-    if (zone < 1) zone = 1;
-    if (zone > 60) zone = 60;
-
-    return static_cast<uint32_t>(zone);
+  PJ * normalized = proj_normalize_for_visualization(PJ_DEFAULT_CTX, transform);
+  if (normalized != nullptr) {
+    proj_destroy(transform);
+    transform = normalized;
   }
 
-  char GetBand(double latitude)
-  {
-    // This routine determines the correct UTM letter designator for the given
-    // latitude returns 'Z' if latitude is outside the UTM limits of 84N to 80S
-    // Written by Chuck Gantz- chuck.gantz@globalstar.com
+  return transform;
+}
+}  // namespace
 
-    char band;
+uint32_t GetZone(double longitude)
+{
+  // Check the range first, because a number that is too large can't be converted
+  // to an integer. NaN is not in the range either.
+  const double zone = (longitude + 180.0) / 6.0;
+  if (!(zone >= 1.0)) {return 1;}
+  if (zone >= 59.0) {return 60;}
 
-    if (latitude > 84) band = 'Z';
-    else if (latitude >= 72)  band = 'X';
-    else if (latitude >= 64)  band = 'W';
-    else if (latitude >= 56)  band = 'V';
-    else if (latitude >= 48)  band = 'U';
-    else if (latitude >= 40)  band = 'T';
-    else if (latitude >= 32)  band = 'S';
-    else if (latitude >= 24)  band = 'R';
-    else if (latitude >= 16)  band = 'Q';
-    else if (latitude >= 8)   band = 'P';
-    else if (latitude >= 0)   band = 'N';
-    else if (latitude >= -8)  band = 'M';
-    else if (latitude >= -16) band = 'L';
-    else if (latitude >= -24) band = 'K';
-    else if (latitude >= -32) band = 'J';
-    else if (latitude >= -40) band = 'H';
-    else if (latitude >= -48) band = 'G';
-    else if (latitude >= -56) band = 'F';
-    else if (latitude >= -64) band = 'E';
-    else if (latitude >= -72) band = 'D';
-    else if (latitude >= -80) band = 'C';
-    else
-      band = 'Z';
+  return static_cast<uint32_t>(zone) + 1;
+}
 
-    return band;
+char GetBand(double latitude)
+{
+  // This routine determines the correct UTM letter designator for the given
+  // latitude returns 'Z' if latitude is outside the UTM limits of 84N to 80S
+  // Written by Chuck Gantz- chuck.gantz@globalstar.com
+
+  char band;
+
+  if (latitude > 84) {band = 'Z';} else if (latitude >= 72) {band = 'X';} else if (latitude >= 64) {
+    band = 'W';
+  } else if (latitude >= 56) {band = 'V';} else if (latitude >= 48) {
+    band = 'U';
+  } else if (latitude >= 40) {band = 'T';} else if (latitude >= 32) {
+    band = 'S';
+  } else if (latitude >= 24) {band = 'R';} else if (latitude >= 16) {
+    band = 'Q';
+  } else if (latitude >= 8) {band = 'P';} else if (latitude >= 0) {
+    band = 'N';
+  } else if (latitude >= -8) {band = 'M';} else if (latitude >= -16) {
+    band = 'L';
+  } else if (latitude >= -24) {band = 'K';} else if (latitude >= -32) {
+    band = 'J';
+  } else if (latitude >= -40) {band = 'H';} else if (latitude >= -48) {
+    band = 'G';
+  } else if (latitude >= -56) {band = 'F';} else if (latitude >= -64) {
+    band = 'E';
+  } else if (latitude >= -72) {band = 'D';} else if (latitude >= -80) {band = 'C';} else {
+    band = 'Z';
   }
 
-  UtmUtil::UtmData::UtmData()
-  {
-    for (int i = 0; i < 60; i++)
-    {
-      P_ll_north_[i] = nullptr;
-      P_ll_south_[i] = nullptr;
-    }
+  return band;
+}
 
-    // Initialize projection for each UTM zone.
-    for (int i = 0; i < 60; i++)
-    {
-      P_ll_north_[i] = CreateNormalizedUtmTransform(i + 1, false);
-      P_ll_south_[i] = CreateNormalizedUtmTransform(i + 1, true);
-    }
+UtmUtil::UtmData::UtmData()
+{
+  for (int i = 0; i < 60; i++) {
+    P_ll_north_[i] = nullptr;
+    P_ll_south_[i] = nullptr;
   }
 
-  UtmUtil::UtmData::~UtmData()
-  {
-    for (int i = 0; i < 60; i++)
-    {
-      proj_destroy(P_ll_north_[i]);
-      proj_destroy(P_ll_south_[i]);
-    }
-  }
-
-  void UtmUtil::UtmData::ToUtm(
-      double latitude,
-      double longitude,
-      int& zone,
-      char& band,
-      double& easting,
-      double& northing) const
-  {
-    std::unique_lock<std::mutex> lock(mutex_);
-
-    zone = GetZone(longitude);
-    band = GetBand(latitude);
-
-    // Get easting and northing values.
-    PJ_COORD c = proj_coord(longitude, latitude, 0.0, 0.0);
-    PJ_COORD c_out;
-
-    // Get easting and northing values.
-    PJ* projection = (band <= 'N') ? P_ll_south_[zone - 1] : P_ll_north_[zone - 1];
-    if (projection == nullptr)
-    {
-      easting = NAN;
-      northing = NAN;
-      return;
-    }
-
-    c_out = proj_trans(projection, PJ_FWD, c);
-
-    easting = c_out.enu.e;
-    northing = c_out.enu.n;
-  }
-
-  void UtmUtil::UtmData::ToUtm(
-      double latitude,
-      double longitude,
-      double& easting,
-      double& northing) const
-  {
-    int zone;
-    char band;
-
-    ToUtm(latitude, longitude, zone, band, easting, northing);
-  }
-
-  void UtmUtil::UtmData::ToLatLon(
-      int zone,
-      char band,
-      double easting,
-      double northing,
-      double& latitude,
-      double& longitude) const
-  {
-    std::unique_lock<std::mutex> lock(mutex_);
-
-    PJ_COORD c = proj_coord(easting, northing, 0.0, 0.0);
-    PJ_COORD c_out;
-
-    PJ* projection = (band <= 'N') ? P_ll_south_[zone - 1] : P_ll_north_[zone - 1];
-    if (projection == nullptr)
-    {
-      latitude = NAN;
-      longitude = NAN;
-      return;
-    }
-
-    c_out = proj_trans(projection, PJ_INV, c);
-
-    longitude = c_out.lp.lam;
-    latitude = c_out.lp.phi;
-  }
-
-  UtmUtil::UtmUtil() :
-    utm_data_(UtmData::GetInstance())
-  {
-  }
-
-  void UtmUtil::ToUtm(
-      double latitude,
-      double longitude,
-      int& zone,
-      char& band,
-      double& easting,
-      double& northing) const
-  {
-    utm_data_.ToUtm(latitude, longitude, zone, band, easting, northing);
-  }
-
-  void UtmUtil::ToUtm(
-      double latitude,
-      double longitude,
-      double& easting,
-      double& northing) const
-  {
-    utm_data_.ToUtm(latitude, longitude, easting, northing);
-  }
-
-  void UtmUtil::ToLatLon(
-      int zone,
-      char band,
-      double easting,
-      double northing,
-      double& latitude,
-      double& longitude) const
-  {
-    utm_data_.ToLatLon(zone, band, easting, northing, latitude, longitude);
+  // Initialize projection for each UTM zone.
+  for (int i = 0; i < 60; i++) {
+    P_ll_north_[i] = CreateNormalizedUtmTransform(i + 1, false);
+    P_ll_south_[i] = CreateNormalizedUtmTransform(i + 1, true);
   }
 }
+
+UtmUtil::UtmData::~UtmData()
+{
+  for (int i = 0; i < 60; i++) {
+    proj_destroy(P_ll_north_[i]);
+    proj_destroy(P_ll_south_[i]);
+  }
+}
+
+void UtmUtil::UtmData::ToUtm(
+  double latitude,
+  double longitude,
+  int & zone,
+  char & band,
+  double & easting,
+  double & northing) const
+{
+  std::unique_lock<std::mutex> lock(mutex_);
+
+  zone = GetZone(longitude);
+  band = GetBand(latitude);
+
+  // Get easting and northing values.
+  PJ_COORD c = proj_coord(longitude, latitude, 0.0, 0.0);
+  PJ_COORD c_out;
+
+  // Get easting and northing values.
+  PJ * projection = (band < 'N') ? P_ll_south_[zone - 1] : P_ll_north_[zone - 1];
+  if (projection == nullptr) {
+    easting = NAN;
+    northing = NAN;
+    return;
+  }
+
+  c_out = proj_trans(projection, PJ_FWD, c);
+
+  easting = c_out.enu.e;
+  northing = c_out.enu.n;
+}
+
+void UtmUtil::UtmData::ToUtm(
+  double latitude,
+  double longitude,
+  double & easting,
+  double & northing) const
+{
+  int zone;
+  char band;
+
+  ToUtm(latitude, longitude, zone, band, easting, northing);
+}
+
+void UtmUtil::UtmData::ToLatLon(
+  int zone,
+  char band,
+  double easting,
+  double northing,
+  double & latitude,
+  double & longitude) const
+{
+  if (zone < 1 || zone > 60) {
+    latitude = NAN;
+    longitude = NAN;
+    return;
+  }
+
+  std::unique_lock<std::mutex> lock(mutex_);
+
+  PJ_COORD c = proj_coord(easting, northing, 0.0, 0.0);
+  PJ_COORD c_out;
+
+  PJ * projection = (band < 'N') ? P_ll_south_[zone - 1] : P_ll_north_[zone - 1];
+  if (projection == nullptr) {
+    latitude = NAN;
+    longitude = NAN;
+    return;
+  }
+
+  c_out = proj_trans(projection, PJ_INV, c);
+
+  longitude = c_out.lp.lam;
+  latitude = c_out.lp.phi;
+}
+
+UtmUtil::UtmUtil()
+: utm_data_(UtmData::GetInstance())
+{
+}
+
+void UtmUtil::ToUtm(
+  double latitude,
+  double longitude,
+  int & zone,
+  char & band,
+  double & easting,
+  double & northing) const
+{
+  utm_data_.ToUtm(latitude, longitude, zone, band, easting, northing);
+}
+
+void UtmUtil::ToUtm(
+  double latitude,
+  double longitude,
+  double & easting,
+  double & northing) const
+{
+  utm_data_.ToUtm(latitude, longitude, easting, northing);
+}
+
+void UtmUtil::ToLatLon(
+  int zone,
+  char band,
+  double easting,
+  double northing,
+  double & latitude,
+  double & longitude) const
+{
+  utm_data_.ToLatLon(zone, band, easting, northing, latitude, longitude);
+}
+}  // namespace swri_transform_util

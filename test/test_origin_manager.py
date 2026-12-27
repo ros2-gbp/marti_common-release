@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # Software License Agreement (BSD License)
 #
-# Copyright (c) 2026, Southwest Research Institute (SwRI)
-# All rights reserved.
+# Copyright (c) 2026, Southwest Research Institute® (SwRI®)
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are met:
@@ -11,14 +10,14 @@
 #     * Redistributions in binary form must reproduce the above copyright
 #       notice, this list of conditions and the following disclaimer in the
 #       documentation and/or other materials provided with the distribution.
-#     * Neither the name of Southwest Research Institute (SwRI) nor the
+#     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 #       names of its contributors may be used to endorse or promote products
 #       derived from this software without specific prior written permission.
 #
 # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 # AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 # IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-# ARE DISCLAIMED. IN NO EVENT SHALL SOUTHWEST RESEARCH INSTITUTE BE LIABLE FOR ANY
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 # DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 # (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 # LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -31,15 +30,17 @@
 import math
 
 from diagnostic_msgs.msg import DiagnosticStatus
-from gps_msgs.msg import GPSFix, GPSStatus
+from gps_msgs.msg import GPSFix
+from gps_msgs.msg import GPSStatus
 import pytest
 import rclpy
-from sensor_msgs.msg import NavSatFix, NavSatStatus
-
-from swri_transform_util.origin_manager import (DEFAULT_MAX_ORIGIN_DISTANCE,
-                                                EARTH_MEAN_RADIUS,
-                                                OriginManager,
-                                                planar_distance)
+from sensor_msgs.msg import NavSatFix
+from sensor_msgs.msg import NavSatStatus
+from swri_transform_util.origin_manager import DEFAULT_MAX_ORIGIN_DISTANCE
+from swri_transform_util.origin_manager import EARTH_MEAN_RADIUS
+from swri_transform_util.origin_manager import InvalidFixException
+from swri_transform_util.origin_manager import OriginManager
+from swri_transform_util.origin_manager import planar_distance
 
 SWRI = {'latitude': 29.45196669, 'longitude': -98.61370577, 'altitude': 233.719}
 
@@ -78,7 +79,7 @@ def values_of(status):
 
 def test_distance_between_identical_points_is_zero():
     assert planar_distance(SWRI['latitude'], SWRI['longitude'],
-                             SWRI['latitude'], SWRI['longitude']) == pytest.approx(0.0)
+                           SWRI['latitude'], SWRI['longitude']) == pytest.approx(0.0)
 
 
 def test_one_degree_of_latitude():
@@ -190,6 +191,84 @@ def test_invalid_fixes_do_not_update_the_position(manager):
 
     assert manager.current_position is None
     assert 'Distance From Origin' not in values_of(status_of(manager))
+
+
+NON_FINITE_POSITIONS = [
+    (math.nan, SWRI['longitude']),
+    (SWRI['latitude'], math.nan),
+    (math.inf, SWRI['longitude']),
+    (SWRI['latitude'], -math.inf),
+]
+
+
+def gps_fix(latitude, longitude):
+    msg = GPSFix()
+    msg.status.status = GPSStatus.STATUS_FIX
+    msg.latitude = latitude
+    msg.longitude = longitude
+    msg.altitude = SWRI['altitude']
+    return msg
+
+
+def navsat_fix(latitude, longitude):
+    msg = NavSatFix()
+    msg.status.status = NavSatStatus.STATUS_FIX
+    msg.latitude = latitude
+    msg.longitude = longitude
+    msg.altitude = SWRI['altitude']
+    return msg
+
+
+@pytest.mark.parametrize('make_fix,update', [
+    (gps_fix, 'update_current_position_from_gps'),
+    (navsat_fix, 'update_current_position_from_navsat'),
+])
+@pytest.mark.parametrize('latitude,longitude', NON_FINITE_POSITIONS)
+def test_fixes_without_a_position_do_not_update_the_position(
+        manager, make_fix, update, latitude, longitude):
+    # A fix status with a NaN or infinite position is still no position.
+    manager.set_origin('navsat', SWRI['latitude'], SWRI['longitude'], SWRI['altitude'])
+    getattr(manager, update)(make_fix(latitude, longitude))
+    assert manager.current_position is None
+
+
+@pytest.mark.parametrize('latitude,longitude', NON_FINITE_POSITIONS)
+def test_fixes_without_a_position_cannot_set_the_origin(manager, latitude, longitude):
+    with pytest.raises(InvalidFixException):
+        manager.set_origin_from_gps(gps_fix(latitude, longitude))
+    with pytest.raises(InvalidFixException):
+        manager.set_origin_from_navsat(navsat_fix(latitude, longitude))
+
+
+def test_a_fix_without_an_altitude_can_set_the_origin(manager):
+    # A 2D fix has no altitude but is still a position.
+    manager.set_origin_from_navsat(navsat_fix(SWRI['latitude'], SWRI['longitude']))
+    two_d = gps_fix(SWRI['latitude'], SWRI['longitude'])
+    two_d.altitude = math.nan
+    manager.set_origin_from_gps(two_d)
+
+
+def test_whole_numbers_can_set_the_origin(manager):
+    """YAML reads a number without a decimal point as an int."""
+    manager.set_origin_from_dict({'latitude': 29, 'longitude': -98, 'altitude': 0, 'heading': 90})
+    assert manager.origin.pose.position.y == 29.0
+    assert manager.origin.pose.position.x == -98.0
+    assert manager.origin_heading == 90.0
+
+
+@pytest.mark.parametrize('key', ['latitude', 'longitude', 'altitude', 'heading'])
+@pytest.mark.parametrize('value', [math.nan, math.inf, None, 'north'])
+def test_invalid_values_cannot_set_the_origin(manager, key, value):
+    with pytest.raises(ValueError, match=key):
+        manager.set_origin_from_dict({**SWRI, key: value})
+    assert manager.origin is None
+
+
+def test_a_latitude_past_the_pole_cannot_set_the_origin(manager):
+    """Swapping the latitude and longitude is an easy mistake to make."""
+    with pytest.raises(ValueError, match='latitude'):
+        manager.set_origin_from_dict({**SWRI, 'latitude': -98.61370577})
+    assert manager.origin is None
 
 
 def test_valid_fixes_update_the_position(manager):
