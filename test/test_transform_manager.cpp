@@ -1,7 +1,6 @@
 // *****************************************************************************
 //
 // Copyright (c) 2026, Southwest Research Institute® (SwRI®)
-// All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -10,14 +9,14 @@
 //     * Redistributions in binary form must reproduce the above copyright
 //       notice, this list of conditions and the following disclaimer in the
 //       documentation and/or other materials provided with the distribution.
-//     * Neither the name of Southwest Research Institute® (SwRI®) nor the
+//     * Neither the name of the Southwest Research Institute® (SwRI®) nor the
 //       names of its contributors may be used to endorse or promote products
 //       derived from this software without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 // AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
 // IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-// ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
 // DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 // (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 // LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -27,17 +26,27 @@
 //
 // *****************************************************************************
 
-#include <gtest/gtest.h>
-
 #include <atomic>
+#include <chrono>
+#include <cstdarg>
+#include <cstdio>
+#include <initializer_list>
 #include <memory>
+#include <string>
 #include <thread>
 
-#include <rclcpp/rclcpp.hpp>
-#include <tf2/transform_datatypes.hpp>
+#include "gtest/gtest.h"
 
-#include <swri_transform_util/transform_manager.h>
-#include <swri_transform_util/frames.h>
+#include <geometry_msgs/msg/transform_stamped.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <tf2/LinearMath/Vector3.hpp>
+#include <tf2/time.hpp>
+#include <tf2_ros/buffer.hpp>
+#include <tf2_ros/transform_listener.hpp>
+
+#include "swri_transform_util/frames.hpp"
+#include "swri_transform_util/transform.hpp"
+#include "swri_transform_util/transform_manager.hpp"
 
 static std::shared_ptr<rclcpp::Node> _node;
 static std::shared_ptr<tf2_ros::TransformListener> _tf_listener;
@@ -52,16 +61,25 @@ public:
     ASSERT_TRUE(_tf_manager != nullptr);
     // Wait until the local_xy_origin is setup correctly
     bool origin_init = false;
-    for (size_t i=0; i < 100; ++i)
-    {
-      if (_tf_manager->SupportsTransform("far_field", "far_field__identity"))
-      {
+    for (size_t i = 0; i < 100; ++i) {
+      if (_tf_manager->SupportsTransform("far_field", "far_field__identity")) {
         origin_init = true;
         break;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     ASSERT_TRUE(origin_init);
+
+    // Wait until the static near_field transform has been received
+    bool tf_init = false;
+    for (size_t i = 0; i < 100; ++i) {
+      if (_tf_buffer->canTransform("far_field", "near_field", tf2::TimePointZero)) {
+        tf_init = true;
+        break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    ASSERT_TRUE(tf_init);
   }
 };
 
@@ -70,7 +88,8 @@ TEST_F(TransformManagerTests, Identity1)
   tf2::Vector3 p1(56, 234, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/near_field",
       "/near_field",
       transform));
@@ -89,11 +108,13 @@ TEST_F(TransformManagerTests, Identity1)
 TEST_F(TransformManagerTests, IdentityNoSlash)
 {
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/near_field",
       "near_field",
       transform));
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "near_field",
       "/near_field",
       transform));
@@ -104,7 +125,8 @@ TEST_F(TransformManagerTests, Identity2)
   tf2::Vector3 p1(435, -900, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/some_frame",
       "/some_frame",
       transform));
@@ -126,7 +148,8 @@ TEST_F(TransformManagerTests, TfToTf1)
   tf2::Vector3 far_field(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/near_field",
       "/far_field",
       transform));
@@ -148,7 +171,8 @@ TEST_F(TransformManagerTests, TfToTf1NoSlash)
   tf2::Vector3 far_field(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/near_field",
       "far_field",
       transform));
@@ -170,7 +194,8 @@ TEST_F(TransformManagerTests, TfToTf2)
   tf2::Vector3 far_field(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/near_field",
       "/far_field",
       transform));
@@ -187,7 +212,8 @@ TEST_F(TransformManagerTests, WgsToUtm)
   tf2::Vector3 wgs84(-98.471944, 29.526667, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       swri_transform_util::_utm_frame,
       swri_transform_util::_wgs84_frame,
       transform));
@@ -209,7 +235,8 @@ TEST_F(TransformManagerTests, WgsToUtmNoSlash)
   tf2::Vector3 wgs84(-98.471944, 29.526667, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "utm",
       "wgs84",
       transform));
@@ -231,7 +258,8 @@ TEST_F(TransformManagerTests, UtmToWgs84)
   tf2::Vector3 utm(551170, 3266454, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       swri_transform_util::_wgs84_frame,
       swri_transform_util::_utm_frame,
       transform));
@@ -253,7 +281,8 @@ TEST_F(TransformManagerTests, TfToUtm1)
   tf2::Vector3 tf(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       swri_transform_util::_utm_frame,
       "/far_field",
       transform));
@@ -275,7 +304,8 @@ TEST_F(TransformManagerTests, TfToUtm1NoSlash)
   tf2::Vector3 tf(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "utm",
       "far_field",
       transform));
@@ -296,7 +326,8 @@ TEST_F(TransformManagerTests, TfToUtm2)
   tf2::Vector3 tf(500, 500, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       swri_transform_util::_utm_frame,
       "/far_field",
       transform));
@@ -318,7 +349,8 @@ TEST_F(TransformManagerTests, UtmToTf1)
   tf2::Vector3 utm(537460.3372816057, 3258123.434110421, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/far_field",
       swri_transform_util::_utm_frame,
       transform));
@@ -340,7 +372,8 @@ TEST_F(TransformManagerTests, UtmToTf2)
   tf2::Vector3 utm(537460.3372816057, 3258123.434110421, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/near_field",
       swri_transform_util::_utm_frame,
       transform));
@@ -362,7 +395,8 @@ TEST_F(TransformManagerTests, UtmToTf3)
   tf2::Vector3 utm(537460.3372816057 - 500, 3258123.434110421 - 500, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/far_field",
       swri_transform_util::_utm_frame,
       transform));
@@ -384,7 +418,8 @@ TEST_F(TransformManagerTests, UtmToTf4)
   tf2::Vector3 utm(551170, 3266454, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/far_field",
       swri_transform_util::_utm_frame,
       transform));
@@ -406,7 +441,8 @@ TEST_F(TransformManagerTests, Wgs84ToTf1)
   tf2::Vector3 wgs84(-98.61370577, 29.45196669, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/far_field",
       swri_transform_util::_wgs84_frame,
       transform));
@@ -428,7 +464,8 @@ TEST_F(TransformManagerTests, Wgs84ToTf1NoSlash)
   tf2::Vector3 wgs84(-98.61370577, 29.45196669, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "far_field",
       "wgs84",
       transform));
@@ -450,7 +487,8 @@ TEST_F(TransformManagerTests, Wgs84ToTf2)
   tf2::Vector3 wgs84(-98.61370577, 29.45196669, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "/near_field",
       swri_transform_util::_wgs84_frame,
       transform));
@@ -472,7 +510,8 @@ TEST_F(TransformManagerTests, TfToWgs84_1)
   tf2::Vector3 tf(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       swri_transform_util::_wgs84_frame,
       "/far_field",
       transform));
@@ -494,7 +533,8 @@ TEST_F(TransformManagerTests, TfToWgs84_1NoSlash)
   tf2::Vector3 tf(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       "wgs84",
       "far_field",
       transform));
@@ -515,7 +555,8 @@ TEST_F(TransformManagerTests, TfToWgs84_2)
   tf2::Vector3 tf(0, 0, 0);
 
   swri_transform_util::Transform transform;
-  ASSERT_TRUE(_tf_manager->GetTransform(
+  ASSERT_TRUE(
+    _tf_manager->GetTransform(
       swri_transform_util::_wgs84_frame,
       "/near_field",
       transform));
@@ -531,8 +572,130 @@ TEST_F(TransformManagerTests, TfToWgs84_2)
   EXPECT_NEAR(tf.y(), p3.y(), 0.02);
 }
 
+/// A TransformManager on a buffer of its own that holds two TF frames with
+/// no transform between them: map and base_link.
+class DisconnectedFrames
+{
+public:
+  DisconnectedFrames()
+  : buffer(std::make_shared<tf2_ros::Buffer>(_node->get_clock())),
+    manager(_node, buffer)
+  {
+    // Like a buffer filled by a TransformListener's own thread, which is
+    // what lets a lookup wait.
+    buffer->setUsingDedicatedThread(true);
+    AddTransform("map", "world");
+    AddTransform("odom", "base_link");
+  }
+
+  void AddTransform(const std::string & parent, const std::string & child)
+  {
+    geometry_msgs::msg::TransformStamped tf;
+    tf.header.frame_id = parent;
+    tf.child_frame_id = child;
+    tf.transform.rotation.w = 1.0;
+    buffer->setTransform(tf, "transform_manager_test", true);
+  }
+
+  std::shared_ptr<tf2_ros::Buffer> buffer;
+  swri_transform_util::TransformManager manager;
+};
+
+TEST(TransformManagerTimeout, WaitsTheTimeoutGiven)
+{
+  DisconnectedFrames frames;
+  swri_transform_util::Transform transform;
+
+  auto start = std::chrono::steady_clock::now();
+  EXPECT_FALSE(frames.manager.GetTransform("map", "base_link", tf2::TimePointZero, transform));
+  EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(100));
+
+  start = std::chrono::steady_clock::now();
+  EXPECT_FALSE(
+    frames.manager.GetTransform(
+      "map", "base_link", tf2::TimePointZero, std::chrono::milliseconds(300), transform));
+  EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(300));
+}
+
+TEST(TransformManagerTimeout, ZeroDoesNotWait)
+{
+  DisconnectedFrames frames;
+  swri_transform_util::Transform transform;
+
+  // Waiting 100 ms each would take 2 s.
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < 20; ++i) {
+    EXPECT_FALSE(
+      frames.manager.GetTransform(
+        "map", "base_link", tf2::TimePointZero, tf2::durationFromSec(0.0), transform));
+  }
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(1));
+
+  frames.AddTransform("map", "odom");
+  EXPECT_TRUE(
+    frames.manager.GetTransform(
+      "map", "/base_link", tf2::TimePointZero, tf2::durationFromSec(0.0), transform));
+}
+
+static size_t _logged_lines = 0;
+static size_t _logged_bytes = 0;
+
+/// An rcutils log output handler that only counts what it is given.
+static void CountLog(
+  const rcutils_log_location_t *, int, const char *, rcutils_time_point_value_t,
+  const char * format, va_list * args)
+{
+  va_list copy;
+  va_copy(copy, *args);
+  const int size = std::vsnprintf(nullptr, 0, format, copy);
+  va_end(copy);
+  _logged_lines++;
+  _logged_bytes += size > 0 ? static_cast<size_t>(size) : 0;
+}
+
+/// Counts what is logged while it exists.
+class LogCounter
+{
+public:
+  LogCounter()
+  : previous_(rcutils_logging_get_output_handler())
+  {
+    _logged_lines = 0;
+    _logged_bytes = 0;
+    rcutils_logging_set_output_handler(CountLog);
+  }
+
+  ~LogCounter() {rcutils_logging_set_output_handler(previous_);}
+
+private:
+  rcutils_logging_output_handler_t previous_;
+};
+
+TEST(TransformManagerLogging, ShortensAndThrottlesFailedLookups)
+{
+  // mapviz looked up a fuzzed frame ID of a megabyte every frame; each
+  // failed lookup logged the whole ID, 13 MB of log a second.
+  DisconnectedFrames frames;
+  const std::string huge(1000000, 'x');
+  frames.AddTransform("odom", huge);
+  swri_transform_util::Transform transform;
+  for (const std::string & source : {std::string(1000000, 'y'), huge}) {
+    // Past the throttle interval of anything logged before.
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    LogCounter counter;
+    for (int i = 0; i < 100; ++i) {
+      EXPECT_FALSE(
+        frames.manager.GetTransform(
+          "map", source, tf2::TimePointZero, tf2::durationFromSec(0.0), transform));
+    }
+    EXPECT_GT(_logged_lines, 0u);
+    EXPECT_LE(_logged_lines, 6u);
+    EXPECT_LT(_logged_bytes, 6000u);
+  }
+}
+
 // Run all the tests that were declared with TEST_F()
-int main(int argc, char **argv)
+int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
   testing::InitGoogleTest(&argc, argv);
@@ -553,17 +716,16 @@ int main(int argc, char **argv)
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(_node);
   std::atomic<bool> tests_done(false);
-  std::thread spinner = std::thread([&tests_done, &executor]() {
-      while (not tests_done)
-      {
+  std::thread spinner = std::thread(
+    [&tests_done, &executor]() {
+      while (!tests_done) {
         executor.spin_some();
       }
-  });
+    });
 
   int result = RUN_ALL_TESTS();
   tests_done = true;
-  if (spinner.joinable())
-  {
+  if (spinner.joinable()) {
     spinner.join();
   }
   executor.remove_node(_node);
