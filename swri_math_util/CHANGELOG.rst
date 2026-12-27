@@ -2,6 +2,28 @@
 Changelog for package swri_math_util
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+4.0.0 (2026-12-27)
+------------------
+* Linting CHANGELOG (`#1017 <https://github.com/swri-robotics/marti_common/issues/1017>`_)
+* Limit numbers that don't fit in an integer (`#1011 <https://github.com/swri-robotics/marti_common/issues/1011>`_)
+* Switch headers to .hpp (`#998 <https://github.com/swri-robotics/marti_common/issues/998>`_)
+* Cleaning up copyrights, C++ target versions, and CMake target versions (`#997 <https://github.com/swri-robotics/marti_common/issues/997>`_)
+* Modernize GenRingBuffer and StatBuffer (`#996 <https://github.com/swri-robotics/marti_common/issues/996>`_)
+* Fix integer edge cases in random sampling and RANSAC (`#988 <https://github.com/swri-robotics/marti_common/issues/988>`_)
+* Prevent WrapRadians from hanging (`#986 <https://github.com/swri-robotics/marti_common/issues/986>`_)
+* Fix StatBuffer statistics (`#985 <https://github.com/swri-robotics/marti_common/issues/985>`_)
+* Fix resizing and copying GenRingBuffer (`#983 <https://github.com/swri-robotics/marti_common/issues/983>`_)
+* Fix loading Interpolation1D from parameters (`#982 <https://github.com/swri-robotics/marti_common/issues/982>`_)
+* Fixing issues identified by Include What You Use (`#853 <https://github.com/swri-robotics/marti_common/issues/853>`_)
+* Updating documentation (`#838 <https://github.com/swri-robotics/marti_common/issues/838>`_)
+* Standardize BSD license headers and enable ament_copyright (`#824 <https://github.com/swri-robotics/marti_common/issues/824>`_)
+* Enable cppcheck (`#823 <https://github.com/swri-robotics/marti_common/issues/823>`_)
+* Enable cpplint (`#822 <https://github.com/swri-robotics/marti_common/issues/822>`_)
+* Reformat C++ with ament_uncrustify and enable uncrustify (`#821 <https://github.com/swri-robotics/marti_common/issues/821>`_)
+* Enable flake8 and pep257 (`#820 <https://github.com/swri-robotics/marti_common/issues/820>`_)
+* Add ament_lint_auto and pre-commit, enable xmllint and lint_cmake (`#819 <https://github.com/swri-robotics/marti_common/issues/819>`_)
+* Contributors: David Anthony
+
 3.12.0 (2026-09-20)
 -------------------
 * Cleaning up CMake code by updating versions, standards, scope, and dead code (`#811 <https://github.com/swri-robotics/marti_common/issues/811>`_)
@@ -19,6 +41,7 @@ Changelog for package swri_math_util
 3.9.0 (2026-06-02)
 ------------------
 * Lyrical Update (`#789 <https://github.com/swri-robotics/marti_common/issues/789>`_)
+
   * Removing deprecated headers
   * Fixing logger warning usage
   * Fixing PROJ compatibility
@@ -55,6 +78,7 @@ Changelog for package swri_math_util
 3.8.0 (2025-05-27)
 ------------------
 * Updates for Rolling (`#771 <https://github.com/swri-robotics/marti_common/issues/771>`_)
+
   * Removed obsolete ament macros
   * Removed boost in favor of standard library functionality
   * Deprecated swri_system_util
@@ -90,6 +114,7 @@ Changelog for package swri_math_util
 3.6.1 (2023-09-11)
 ------------------
 * Fixing Buildfarm Issues (`#716 <https://github.com/swri-robotics/marti_common/issues/716>`_)
+
   * Cleaning up code to fix build farm errors
 * Contributors: David Anthony
 
@@ -151,7 +176,7 @@ Changelog for package swri_math_util
 
 3.0.0 (2019-11-08)
 ------------------
-* ROS2 Dashing conversion (`#549 <https://github.com/pjreed/marti_common/issues/549>`_)
+* ROS2 Dashing conversion (`#549 <https://github.com/swri-robotics/marti_common/issues/549>`_)
 * Contributors: P. J. Reed
 
 2.10.0 (2019-09-04)
@@ -204,8 +229,8 @@ Changelog for package swri_math_util
 
 1.1.0 (2017-08-31)
 ------------------
-* Implement RANSAC and least squares model fitting for 3d geometry (`#479 <https://github.com/pjreed/marti_common/issues/479>`_)
-* Fix out-of-bounds bug in RANSAC sampling. (`#477 <https://github.com/pjreed/marti_common/issues/477>`_)
+* Implement RANSAC and least squares model fitting for 3d geometry (`#479 <https://github.com/swri-robotics/marti_common/issues/479>`_)
+* Fix out-of-bounds bug in RANSAC sampling. (`#477 <https://github.com/swri-robotics/marti_common/issues/477>`_)
 * Contributors: Edward Venator, Marc Alban, P. J. Reed
 
 1.0.0 (2017-08-02)
@@ -213,7 +238,7 @@ Changelog for package swri_math_util
 
 0.3.0 (2017-06-20)
 ------------------
-* Merge together the indigo, jade, and kinetic branches (`#443 <https://github.com/pjreed/marti_common/issues/443>`_)
+* Merge together the indigo, jade, and kinetic branches (`#443 <https://github.com/swri-robotics/marti_common/issues/443>`_)
 * Contributors: P. J. Reed
 
 0.2.4 (2017-04-11)
